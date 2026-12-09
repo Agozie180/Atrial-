@@ -56,7 +56,7 @@ To apply new migrations to an existing local stack, run npx --yes supabase@2.122
 | NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY | Public API key for user-scoped requests. |
 | SUPABASE_SERVICE_ROLE_KEY | Server-only key for the reminder scheduler, push queue and optional Privy-to-Supabase session exchange. |
 | NEXT_PUBLIC_SITE_URL | Canonical app origin used for authentication links and API origin validation. |
-| NEXT_PUBLIC_PRIVY_APP_ID | Public Privy App ID. Leave blank to use email and password alone. |
+| NEXT_PUBLIC_PRIVY_APP_ID | Public Privy App ID. Atrial also accepts this as PRIVY_APP_ID. |
 | PRIVY_APP_SECRET | Server-only Privy app secret. A read-only app secret is sufficient. |
 | SOLANA_RPC_URL | Server-side Solana mainnet-beta RPC URL. Atrial defaults to the official public endpoint. Use a dedicated mainnet endpoint with enough capacity for your deployment. |
 | COINGECKO_API_TIER | demo or pro. Defaults to demo. |
