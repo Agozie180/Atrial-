@@ -107,8 +107,15 @@ export type Goal = {
   user_id: string;
   name: string;
   target_usd: number;
+  saved_usd: number;
   target_date: string | null;
+  appointment_id: string | null;
+  medical_test_id: string | null;
   created_at: string;
+};
+export type GoalWithCare = Pick<Goal, "id" | "name" | "target_usd" | "saved_usd" | "target_date"> & {
+  appointment: Pick<Appointment, "purpose" | "scheduled_at" | "time_zone"> | null;
+  test: Pick<MedicalTest, "name" | "scheduled_at" | "time_zone"> | null;
 };
 export type Notice = {
   id: string;
@@ -151,6 +158,20 @@ type DoseRelationship = [{
   referencedColumns: ["id"];
 }];
 
+type GoalRelationships = [{
+  foreignKeyName: "savings_goals_appointment_id_fkey";
+  columns: ["appointment_id"];
+  isOneToOne: false;
+  referencedRelation: "appointments";
+  referencedColumns: ["id"];
+}, {
+  foreignKeyName: "savings_goals_medical_test_id_fkey";
+  columns: ["medical_test_id"];
+  isOneToOne: false;
+  referencedRelation: "medical_tests";
+  referencedColumns: ["id"];
+}];
+
 type Fn<Args, Returns = undefined> = { Args: Args; Returns: Returns };
 
 export type Database = {
@@ -164,7 +185,7 @@ export type Database = {
       appointments: Table<Appointment>;
       medical_tests: Table<MedicalTest>;
       health_records: Table<HealthRecord>;
-      savings_goals: Table<Goal>;
+      savings_goals: Table<Goal, Partial<Goal>, Partial<Goal>, GoalRelationships>;
       privy_accounts: Table<{ user_id: string; privy_user_id: string }, { user_id: string; privy_user_id: string }, never>;
       notifications: Table<Notice, never, { read_at: string | null }>;
       push_subscriptions: Table<PushSubscription>;

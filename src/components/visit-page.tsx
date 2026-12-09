@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarDays, Check, Clock3, FlaskConical, MapPin, Pencil, Plus, RotateCcw, Stethoscope, X } from "lucide-react";
+import { CalendarDays, Check, Clock3, FlaskConical, MapPin, Pencil, Plus, RotateCcw, Stethoscope, Wallet, X } from "lucide-react";
 import { saveAppointment, saveTest, setVisitStatus } from "@/lib/actions/health";
 import type { Appointment, MedicalTest } from "@/lib/database.types";
+import { visitBudgetHref } from "@/lib/health-links";
 import { formatWhen, localFields } from "@/lib/schedule";
 import { workspace } from "@/lib/session";
 import { id } from "@/lib/validation";
@@ -56,12 +57,14 @@ function VisitForm({ appointment, test, isAppointment, profile, zone, followUp, 
   </ActionForm>;
 }
 
-function VisitCard({ entry, canManage, profile, now, parentName }: {
+function VisitCard({ entry, canManage, canPlan, profile, now, parentName, goalId }: {
   entry: Appointment | MedicalTest;
   canManage: boolean;
+  canPlan: boolean;
   profile: string;
   now: string;
   parentName?: string;
+  goalId?: string;
 }) {
   const appointment = "purpose" in entry ? entry : undefined;
   const test = "laboratory" in entry ? entry : undefined;
@@ -93,6 +96,13 @@ function VisitCard({ entry, canManage, profile, now, parentName }: {
     </details>}
     {canManage && <div className="card-actions">
       <Link className="button secondary small-button" href={href + "?edit=" + entry.id}><Pencil size={15} />Edit</Link>
+      {goalId ? <Link className="button secondary small-button"
+        href={"/care-fund?edit=" + goalId} aria-label={"View savings goal for " + name}>
+        <Wallet size={15} />View savings goal
+      </Link> : canPlan && entry.status === "scheduled" && <Link className="button secondary small-button"
+        href={visitBudgetHref(appointment ? "appointment" : "test", entry.id)} aria-label={"Plan cost for " + name}>
+        <Wallet size={15} />Plan cost
+      </Link>}
       {appointment && appointment.status !== "cancelled" &&
         <Link className="button secondary small-button" href={href + "?followUp=" + entry.id}><Plus size={15} />Follow-up</Link>}
       <ActionForm action={setVisitStatus}>
@@ -110,7 +120,7 @@ function VisitCard({ entry, canManage, profile, now, parentName }: {
 
 export async function VisitPage({ kind, searchParams }: QueryPage & { kind: "appointment" | "test" }) {
   const query = await searchParams;
-  const { supabase, active, canManage } = await workspace();
+  const { supabase, active, canManage, isOwner } = await workspace();
   const isAppointment = kind === "appointment";
   const href = isAppointment ? "/appointments" : "/tests";
   const label = isAppointment ? "Appointments" : "Medical tests";
@@ -153,13 +163,18 @@ export async function VisitPage({ kind, searchParams }: QueryPage & { kind: "app
   const entries = result.data.slice(0, pageSize);
   if (detail.success && !entries.length) notFound();
   const parents = [...new Set(entries.flatMap((entry) => "follow_up_to" in entry && entry.follow_up_to ? [entry.follow_up_to] : []))];
+  const goalColumn = isAppointment ? "appointment_id" : "medical_test_id";
+  const [followUps, linkedGoals] = await Promise.all([
+    parents.length ? supabase.from("appointments").select("id, purpose").eq("care_profile_id", active.id).in("id", parents) : null,
+    isOwner && entries.length ? supabase.from("savings_goals").select("id,appointment_id,medical_test_id")
+      .in(goalColumn, entries.map((entry) => entry.id)) : null,
+  ]);
+  if (followUps?.error || linkedGoals?.error) throw new Error("Unable to load visit details.");
   const parentNames = new Map<string, string>();
-  if (parents.length) {
-    const result = await supabase.from("appointments").select("id, purpose").eq("care_profile_id", active.id).in("id", parents);
-    if (result.error) throw new Error("Unable to load follow-up details.");
-    result.data.forEach((parent) => parentNames.set(parent.id, parent.purpose));
-  }
-  const cards = entries.map((entry) => <VisitCard key={entry.id} entry={entry} canManage={canManage} profile={active.id} now={now}
+  followUps?.data.forEach((parent) => parentNames.set(parent.id, parent.purpose));
+  const goalIds = new Map(linkedGoals?.data.map((goal) => [goal[goalColumn], goal.id]));
+  const cards = entries.map((entry) => <VisitCard key={entry.id} entry={entry} canManage={canManage} canPlan={isOwner} profile={active.id} now={now}
+    goalId={goalIds.get(entry.id)}
     parentName={"follow_up_to" in entry && entry.follow_up_to ? parentNames.get(entry.follow_up_to) : undefined} />);
   if (detail.success) return <>
     <EditorHeading title={isAppointment ? "Appointment details" : "Medical test details"} href={href} back={label} />

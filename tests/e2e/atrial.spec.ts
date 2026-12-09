@@ -140,12 +140,14 @@ test("a wallet-only account can access care and its internal address stays out o
   const email = randomUUID() + "@" + internalAccountDomain;
   const created = await admin().auth.admin.createUser({
     email, email_confirm: true, app_metadata: { atrial_privy_user_id: "did:privy:" + randomUUID() },
-    user_metadata: { display_name: "Maya Okafor", time_zone: zone },
+    user_metadata: { time_zone: zone },
   });
   if (created.error) throw created.error;
   accountIds.add(created.data.user.id);
   await signIn(page, email);
-  await expect(page.getByRole("heading", { name: /maya/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\.$/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Add medication", exact: true }).first()).toBeVisible();
+  await expect(page.locator(".stat-grid")).toHaveCount(0);
   await page.goto("/settings");
   await expect(page.getByText(email, { exact: true })).toHaveCount(0);
   await expect(page.getByText("Privy account", { exact: true })).toBeVisible();
@@ -212,6 +214,19 @@ test("medications, visits, tests, reminders and health records persist across th
   await page.getByLabel("Laboratory or clinic").fill("City Laboratory");
   await page.getByRole("button", { name: "Schedule medical test", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Medical test scheduled");
+  await page.getByRole("link", { name: "Plan cost for Blood panel" }).click();
+  await expect(page.getByLabel("Goal name")).toHaveValue("Blood panel");
+  await page.getByLabel("Target amount (USD)").fill("80");
+  await page.getByRole("button", { name: "Create goal" }).click();
+  await expect(page.getByRole("status")).toContainText("Savings goal created");
+  await page.goto("/tests");
+  await page.getByRole("link", { name: "View savings goal for Blood panel" }).click();
+  await expect(page.getByLabel("Target amount (USD)")).toHaveValue("80");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Delete goal" }).click();
+  await expect(page.getByRole("status")).toContainText("Savings goal deleted");
+  await page.goto("/tests");
+  await expect(page.getByRole("link", { name: "Plan cost for Blood panel" })).toBeVisible();
   await page.getByRole("button", { name: "Mark complete" }).click();
   await expect(page).toHaveURL(/view=history/);
   await expect(page.getByRole("heading", { name: "Blood panel" })).toBeVisible();
@@ -316,6 +331,33 @@ test("caregiver invitation, scoped viewing and revocation work through the brows
   }
 });
 
+test("Care Fund saves progress and shows it on the dashboard without a wallet connection", async ({ page }) => {
+  const user = await createAccount("Care Fund test");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, user.email);
+  const panel = page.getByRole("region", { name: "Care Fund", exact: true });
+  let portfolioLookups = 0;
+  page.on("request", (request) => { if (request.url().endsWith("/api/care-fund/portfolio")) portfolioLookups++; });
+  await panel.getByRole("link", { name: "Create a savings goal" }).click();
+  await page.getByLabel("Goal name").fill("Physical therapy");
+  await page.getByLabel("Target amount (USD)").fill("180");
+  await page.getByLabel("Amount saved (USD)").fill("40.50");
+  await page.getByRole("button", { name: "Create goal" }).click();
+  await expect(page.getByText("$139.50 left to save", { exact: false })).toBeVisible();
+  const progress = page.getByRole("progressbar", { name: "Physical therapy savings progress" });
+  await expect(progress).toHaveAttribute("value", "40.5");
+  await page.getByRole("link", { name: "Edit Physical therapy" }).click();
+  await page.getByLabel("Amount saved (USD)").fill("180");
+  await page.getByRole("button", { name: "Save goal" }).click();
+  await expect(page.getByText("Savings target reached", { exact: false })).toBeVisible();
+  await page.reload();
+  await expect(progress).toHaveAttribute("value", "180");
+  await page.goto("/dashboard");
+  await expect(panel.getByText("$180.00 saved of $180.00")).toBeVisible();
+  expect(portfolioLookups).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+});
+
 test("a Wallet Standard connection reads live Solana balances and CoinGecko market history", async ({ page }, info) => {
   const user = await createAccount("Maya Okafor");
   const address = process.env.E2E_WALLET_ADDRESS || "Vote111111111111111111111111111111111111111";
@@ -340,9 +382,18 @@ test("a Wallet Standard connection reads live Solana balances and CoinGecko mark
     });
   }, address);
   await signIn(page, user.email);
-  await page.goto("/care-fund?new=1");
-  await page.getByLabel("Goal name").fill("Dental visit");
+  const visitDate = new Date(Date.now() + 3 * 86_400_000);
+  await page.goto("/appointments?new=1");
+  await page.getByLabel("Appointment purpose").fill("Dental visit");
+  await page.getByLabel("Hospital or clinic").fill("Test clinic");
+  await setDateTime(page, visitDate);
+  await page.getByRole("button", { name: "Schedule appointment", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("Appointment scheduled");
+  await page.getByRole("link", { name: "Plan cost for Dental visit" }).click();
+  await expect(page.getByLabel("Goal name")).toHaveValue("Dental visit");
+  await expect(page.getByLabel("Target date (optional)")).toHaveValue(localFields(zone, visitDate.toISOString()).date);
   await page.getByLabel("Target amount (USD)").fill("500");
+  await page.getByLabel("Amount saved (USD)").fill("125");
   await page.getByRole("button", { name: "Create goal" }).click();
   await expect(page.getByRole("heading", { name: "Dental visit" })).toBeVisible();
   const response = page.waitForResponse((result) => result.url().endsWith("/api/care-fund/portfolio") && result.request().method() === "POST");
@@ -356,6 +407,9 @@ test("a Wallet Standard connection reads live Solana balances and CoinGecko mark
   expect(data.history.length).toBeGreaterThan(1);
   expect(data.history.every(({ day }) => day < data.asOf.slice(0, 10))).toBe(true);
   await expect(page.getByText(/% covered/)).toBeVisible();
+  await expect(page.getByText("$125.00 saved", { exact: true })).toBeVisible();
+  expect(data.oldestPriceAt).toBeTruthy();
+  await expect(page.getByText(/oldest price update/i)).toBeVisible();
   await page.getByText("View chart data", { exact: true }).click();
   await expect(page.getByRole("table")).toBeVisible();
   let extraPortfolioRequests = 0;
@@ -366,13 +420,17 @@ test("a Wallet Standard connection reads live Solana balances and CoinGecko mark
     const age = Date.parse(data.asOf.slice(0, 10)) - Date.parse(day);
     return age <= 7 * 24 * 60 * 60 * 1000;
   }).length);
+  const week = data.history.filter(({ day }) => Date.parse(data.asOf.slice(0, 10)) - Date.parse(day) <= 7 * 86_400_000);
+  const covered = week.filter(({ value }) => value >= 500).length;
+  await expect(page.getByText(covered + " of " + week.length + " priced days covered")).toBeVisible();
   expect(extraPortfolioRequests).toBe(0);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   await page.screenshot({ path: info.outputPath("care-fund-live.png"), fullPage: true, caret: "initial" });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
   await page.getByRole("button", { name: "Disconnect", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "No wallet connected" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Estimated wallet value" })).toHaveCount(0);
+  await expect(page.getByText("$125.00 saved", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Dental visit" })).toBeVisible();
 });
 

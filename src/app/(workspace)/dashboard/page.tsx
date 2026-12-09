@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, Bell, CalendarDays, CheckCircle2, FlaskConical, Pill, Plus, Sun } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Bell, CalendarDays, CheckCircle2, FlaskConical, Pill, Plus, Sun, Target } from "lucide-react";
 import { ActivityRow, EmptyState, IconTile, ReadOnlyNote } from "@/components/ui";
 import { DoseRow } from "@/components/dose-row";
 import { visitHref } from "@/lib/health-links";
 import { dosesFor } from "@/lib/health-queries";
+import { money } from "@/lib/portfolio";
 import { dayBounds, formatDay, formatWhen, humanTimeZone, localFields } from "@/lib/schedule";
 import { refreshDoses, workspace } from "@/lib/session";
 
@@ -16,7 +17,7 @@ export default async function Dashboard() {
   const day = dayBounds(active.time_zone);
   const now = new Date().toISOString();
   await refreshDoses(supabase, active.id);
-  const [doses, visits, tests, activity, completed, reminders] = await Promise.all([
+  const [doses, visits, tests, activity, completed, reminders, goals] = await Promise.all([
     dosesFor(ctx).gte("scheduled_at", day.start).lt("scheduled_at", day.end).order("scheduled_at").order("id"),
     supabase.from("appointments").select("*", { count: "exact" }).eq("care_profile_id", active.id)
       .eq("status", "scheduled").gte("scheduled_at", now).order("scheduled_at").limit(3),
@@ -27,6 +28,8 @@ export default async function Dashboard() {
       .in("status", ["completed", "taken"]).gte("event_at", day.start).lt("event_at", day.end),
     isOwner ? supabase.from("notifications").select("id, title, body, read_at").eq("care_profile_id", active.id)
       .is("read_at", null).order("created_at", { ascending: false }).limit(3) : null,
+    active.id === personal.id ? supabase.from("savings_goals").select("id,name,target_usd,saved_usd")
+      .order("created_at", { ascending: false }).order("id").limit(2) : null,
   ]);
   if (doses.error || visits.error || tests.error || activity.error || completed.error || reminders?.error) throw new Error("Unable to load the overview.");
   const upcoming = [
@@ -43,12 +46,12 @@ export default async function Dashboard() {
   ];
   const hour = Number(localFields(active.time_zone).time.slice(0, 2));
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-  const firstName = personal.name.trim().split(/\s+/)[0];
+  const firstName = personal.name === "My health" ? "" : personal.name.trim().split(/\s+/)[0];
   return <>
     <section className="dashboard-hero">
       <div>
         <p className="hero-date"><Sun size={17} />{formatDay(day.date, { weekday: "long" })} · {humanTimeZone(active.time_zone)}</p>
-        <h1>{greeting}, {firstName}.</h1>
+        <h1>{firstName ? greeting + ", " + firstName : greeting}.</h1>
         <p className="hero-subtitle">{active.kind === "self" ? "Here’s your care at a glance." : "You’re viewing " + active.name + "’s care."}</p>
         {canManage && <Link href="/medications?new=1" className="button primary small-button"><Plus size={16} /> Add medication</Link>}
       </div>
@@ -57,12 +60,12 @@ export default async function Dashboard() {
       </time>
     </section>
     {!canManage && <ReadOnlyNote />}
-    <div className="stat-grid">
+    {stats.some(({ value }) => value > 0) && <div className="stat-grid">
       {stats.map(({ label, value, icon, tone, href }) => <Link href={href} key={label} className="stat-card">
         <div className="stat-top"><IconTile icon={icon} tone={tone} /><ArrowUpRight size={16} /></div>
         <strong>{value}</strong><span>{label}</span>
       </Link>)}
-    </div>
+    </div>}
     <div className="dashboard-grid">
       <div className="section-stack">
       <section className="panel">
@@ -90,6 +93,19 @@ export default async function Dashboard() {
         </li>)}</ul> : <EmptyState icon={CalendarDays} title="Your calendar is clear" text="Schedule a visit or test to see it here."
           action={canManage && <Link href="/appointments?new=1" className="text-link">Schedule a visit <ArrowRight size={15} /></Link>} />}
       </section>
+      {goals && <section className="panel" aria-labelledby="overview-care-fund">
+        <div className="panel-heading"><h2 id="overview-care-fund">Care Fund</h2>
+          <Link href="/care-fund" className="text-link">Open Care Fund <ArrowRight size={15} /></Link></div>
+        {goals.error ? <p className="small muted">Savings goals are temporarily unavailable.</p> : goals.data.length ?
+          <ul className="upcoming-list">{goals.data.map((goal) => <li key={goal.id}>
+            <Link href={"/care-fund?edit=" + goal.id}><IconTile icon={Target} />
+              <div className="row-copy"><h3 className="wrap-content">{goal.name}</h3>
+                <p className="small muted">{money(goal.saved_usd)} saved of {money(goal.target_usd)}</p>
+              </div>
+            </Link>
+          </li>)}</ul> : <EmptyState icon={Target} title="Plan for upcoming care" text="Set a savings goal and track what you’ve put aside."
+            action={<Link href="/care-fund?new=1" className="text-link">Create a savings goal <ArrowRight size={15} /></Link>} />}
+      </section>}
       {isOwner && <section className="panel">
         <div className="panel-heading"><h2>Reminders</h2><Link href="/notifications" className="text-link">Open inbox <ArrowRight size={15} /></Link></div>
         {reminders?.data?.length ? <ul>{reminders.data.map((notice) => <li className="notice-row" key={notice.id}>

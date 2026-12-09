@@ -280,7 +280,8 @@ summary { cursor: pointer; }
 .notice-row h3 { font-size: 1rem; }
 .notice-row .small-button { white-space: nowrap; }
 .notification-summary { display: grid; gap: 9px; }
-.wallet-panel, .chart-panel { grid-column: 1 / -1; }
+.chart-panel { grid-column: 1 / -1; }
+.fund-grid > * { min-width: 0; }
 .wallet-panel { background: linear-gradient(116deg, #eff8ef, #e3f2ea); border-color: #d9e9db; }
 .wallet-panel .panel-heading { align-items: flex-start; }
 .wallet-identity { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
@@ -300,6 +301,8 @@ summary { cursor: pointer; }
 .holding .row-meta { text-align: right; }
 .goal-card { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 11px; }
 .goal-card h3 { font-size: 1rem; overflow-wrap: anywhere; }
+.goal-wallet { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.goal-history { margin-top: 9px; padding: 9px 11px; background: #edf6ef; border-radius: 8px; }
 .goal-progress { width: 100%; height: 9px; border: 0; border-radius: 9px; overflow: hidden; accent-color: var(--brand); margin-block: 5px; }
 .goal-progress::-webkit-progress-bar { background: #e6f0e8; }
 .goal-progress::-webkit-progress-value { background: #287b5e; border-radius: 9px; }

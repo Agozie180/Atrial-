@@ -2,23 +2,65 @@
 
 **Your health. Your schedule. Your peace of mind.**
 
-Atrial is a private healthcare organiser for daily medication, hospital visits, lab tests and family care. **Care Fund is a core feature of Atrial.** Create healthcare savings goals and connect a Solana wallet if you want a read-only estimate powered by CoinGecko. Atrial was built for the [Solana Long Tail Consumer Apps with CoinGecko Data hackathon](https://superteam.fun/earn/listing/long-tail-consumer-apps-with-coingecko-data/).
+[![Open the live app](https://img.shields.io/badge/Live_app-Atrial-237658?style=flat-square)](https://atrial-6j5s.vercel.app/)
+[![Solana mainnet](https://img.shields.io/badge/Solana-Mainnet-6942DD?style=flat-square&logo=solana&logoColor=white)](https://solana.com/docs)
+[![CoinGecko API](https://img.shields.io/badge/CoinGecko-API-42782B?style=flat-square&logo=coingecko&logoColor=white)](https://www.coingecko.com/)
+[![Supabase](https://img.shields.io/badge/Supabase-Auth_%26_Postgres-176946?style=flat-square&logo=supabase&logoColor=white)](https://supabase.com/docs)
+[![MIT license](https://img.shields.io/badge/License-MIT-415752?style=flat-square)](LICENSE)
 
-[Open the live Atrial app](https://atrial-6j5s.vercel.app/)
+Atrial brings medications, appointments, lab tests, care history and family care into one private workspace. **Care Fund is a core feature of Atrial.** Turn the cost of an upcoming visit or test into a savings goal, record what you’ve saved and see what’s left on your personal dashboard. [Long Tail Consumer Apps hackathon](https://superteam.fun/earn/listing/long-tail-consumer-apps-with-coingecko-data/) · [Open Atrial](https://atrial-6j5s.vercel.app/)
+
+## Atrial in action
+
+**Daily care at a glance.** The overview brings together scheduled doses, appointments, lab tests and recent activity. The personal dashboard also shows Care Fund goals and savings progress.
+
+![Atrial desktop dashboard showing today's medication, upcoming visits and care activity](docs/media/dashboard.png)
+
+**Plan for a care expense.** Open **Plan cost** on a scheduled appointment or test. Atrial pre-fills its name and date. Enter the expected cost and what you’ve already put aside to save a goal linked to that visit.
+
+![A user opens Plan cost on a scheduled appointment and saves a linked goal in Care Fund](docs/media/plan-care-expense.gif)
+
+**Check wallet coverage before the visit.** Connect a wallet to see its current shortfall and compare coverage across historical market prices. The recording uses a public Solana address, live CoinGecko data and sample care records.
+
+![Care Fund shows confirmed holdings, CoinGecko price time, goal coverage and a changing history range](docs/media/care-fund-market-history.gif)
+
+**Review care on a phone.** The timeline groups medication logs, visits, tests and notes in date order.
+
+<img src="docs/media/timeline-mobile.png" width="390" alt="Mobile health timeline showing sample medication activity, a completed visit and a lab test">
 
 ## What you can do
 
 | Workspace | Features |
 | --- | --- |
-| **Overview** | See today's doses, upcoming visits and tests, unread reminders and completed activity for the selected care profile. |
-| **Medications** | Set dosage instructions, daily or custom days, multiple dose times, treatment dates, advance reminders and refill dates. Check today or the next seven days, log doses as taken or skipped and review missed doses in the history. |
+| **Overview** | See today's doses, upcoming care, reminders and completed activity. Open savings goals from the personal dashboard. |
+| **Medications** | Set daily, weekday or interval schedules, dosage instructions, multiple dose times, treatment dates and refill reminders. Log taken or skipped doses and review missed ones in the history. |
 | **Appointments** | Save hospital, doctor, location and visit details. Schedule a reminder, record completion and link a later follow-up to the original appointment. |
 | **Medical tests** | Schedule labs, save preparation and result notes, mark completion and review past tests. |
 | **Health timeline** | Filter a chronological history of healthcare activity and add dated care notes, symptoms, diagnoses and procedures. |
 | **Family care** | Create separate dependant profiles. Invite a verified email to view or manage one profile, then revoke access from Family care. The invitation is a link the owner can copy and share. |
 | **Notifications** | Read reminders in the app, open the original dose, plan, visit or test, and enable Web Push on a supported device. |
-| **Settings** | Manage your profile, link Privy, view your embedded Solana address and export its key through Privy’s wallet dialog. |
-| **Care Fund** | Create and edit USD savings goals without connecting a wallet. Use your embedded Atrial wallet or connect Phantom, Solflare or another Solana Wallet Standard wallet to see confirmed mainnet balances, CoinGecko prices, portfolio market charts and goal coverage. |
+| **Settings** | Manage your profile, link sign-in methods, view your embedded Solana address and export its key through Privy’s wallet dialog. |
+| **Care Fund** | Create standalone goals or plan the cost of a scheduled visit or test. Record the amount saved and track the remaining cost. Connect an Atrial wallet, Phantom, Solflare or another Solana Wallet Standard wallet when you want a market-based comparison. |
+
+## How CoinGecko API is used
+
+A caregiver who has a lab estimate can check how much of the bill their supported holdings could cover and see the largest shortfall those same holdings would have had over the selected period. CoinGecko supplies the prices behind both calculations. Atrial displays the wallet estimate separately from the amount the user records as saved.
+
+- **Current estimate.** A single server-side `GET /coins/markets` request looks up SOL, USDC, USDT and JUP by CoinGecko ID. For each confirmed holding, Atrial shows the asset name, USD price, 24-hour change when available and price timestamp. It multiplies each amount by its quote, adds the resulting values and compares the total with each goal. Care Fund shows the oldest quote used when every holding has a price timestamp. [CoinGecko markets](https://docs.coingecko.com/reference/coins-markets)
+- **Historical coverage.** Atrial requests `GET /coins/{id}/market_chart` with `days=91` for each supported asset held to obtain daily samples. It values today’s quantities at those daily prices over the last 7, 30 or 90 completed UTC days. For a linked care goal, the selected window shows how many priced days would have covered the target and the largest shortfall. The same wallet estimate is compared with each goal independently. [CoinGecko market chart](https://docs.coingecko.com/reference/coins-id-market-chart)
+- **Missing data.** Atrial shows confirmed balances and the priced subtotal when a spot quote is missing. It withholds full coverage until all supported holdings have a price and skips chart dates with incomplete quotes. Keys stay on the server. Market responses are cached by query, and linked attribution appears alongside market values, charts and coverage. [CoinGecko attribution guide](https://brand.coingecko.com/resources/attribution-guide)
+
+The application calls the REST API. The **CoinGecko Docs MCP** and **Agent Skill** were used to check plan access and daily chart rules. The **CoinGecko Data MCP** independently cross-checked live USD spot quotes for all four supported assets and the daily SOL samples. [Docs MCP](https://docs.coingecko.com/ai-integration/docs-mcp) · [Agent Skill](https://docs.coingecko.com/ai-integration/agent-skill) · [Data MCP](https://docs.coingecko.com/ai-integration/mcp-server)
+
+### Configure the hackathon Analyst key
+
+Registered builders can request complimentary Analyst access by **12 December 2026, 23:59 UTC**. Add the issued key as `COINGECKO_API_KEY` in the server environment, set `COINGECKO_API_TIER=pro` and redeploy on Vercel. The hackathon access runs through 31 December. Atrial also supports a Demo key with `COINGECKO_API_TIER=demo`. [Analyst access form](https://tally.so/r/4arjxO) · [Hackathon listing](https://superteam.fun/earn/listing/long-tail-consumer-apps-with-coingecko-data/)
+
+## How Solana is used
+
+- **Wallet connection.** Privy creates a user-owned embedded Solana wallet at sign-in. Connecting a wallet for valuation is optional and read-only. Atrial can use the embedded public address or discover Phantom, Solflare and other compatible wallets through Wallet Standard. Wallet sign-in separately uses a signature to prove account ownership. [Privy wallet sign-in](https://docs.privy.io/authentication/user-authentication/login-methods/wallet) · [Wallet Standard](https://github.com/wallet-standard/wallet-standard)
+- **On-chain balances.** The server checks that the configured RPC is Solana mainnet, reads confirmed SOL with `getBalance` and retrieves SPL balances with `getTokenAccountsByOwner`. Exact Solana mint addresses map USDC, USDT, JUP and wrapped SOL to their price IDs. Native and wrapped SOL are summed for valuation. Care Fund sends asset IDs to CoinGecko while Solana RPC handles the public wallet address. [Solana RPC](https://solana.com/docs/rpc)
+- **On phones.** Open Care Fund in the wallet’s in-app browser using **Open in Phantom** or **Open in Solflare** when offered. Sign in there and connect the wallet. [Phantom browse link](https://docs.phantom.com/phantom-deeplinks/other-methods/browse) · [Solflare browse link](https://docs.solflare.com/solflare/technical/deeplinks/other-methods/browse)
 
 ## Run locally
 
@@ -75,23 +117,12 @@ To apply new migrations to an existing local stack, run npx --yes supabase@2.122
 - **Sharing.** The database checks profile access on reads and writes. Owners share dependant profiles using seven-day invitations bound to the invitee's verified email. Viewers can read records and managers can make care updates. The owner controls access. Notifications, subscriptions and Care Fund goals are scoped to their own account.
 - **Dates.** A care profile provides the default IANA time zone. Each schedule retains its time zone, and recurring doses use local dates and times. During daylight-saving transitions, a skipped local time moves forward by the clock change and a repeated time uses its later occurrence. If two times map to the same instant for one medication plan, the scheduler creates a single dose. Medication plans begin tracking on the day they are entered. An unrecorded dose becomes missed after two hours and can be corrected by logging the dose. Schedule edits preserve elapsed doses and their original instructions. Refill notices are due at 9:00 AM in the plan’s time zone. PostgreSQL enforces the order of follow-up visits even when dates are edited.
 - **Reminders.** The minute worker generates doses, creates due inbox reminders for profile owners and leases work from a PostgreSQL push queue. A notice follows the current schedule, and the inbox filters out cancelled or superseded reminders. Opening a notice selects its profile and opens the associated item. Stable event keys and a unique delivery row per device deduplicate retries. The worker skips delivery for settled or read events, backs off after temporary failures and discards expired subscriptions. Lock-screen alerts are generic and open the private inbox.
-- **Care Fund.** The home site and healthcare workspace work independently of the wallet. Wallet Standard discovers compatible Solana wallets and requests only a public account connection. The app keeps the connected address in client state and requests confirmed SOL and SPL balances over Solana RPC. CoinGecko requests run on the server and are cached by asset and period. The portfolio endpoint requires a session and rate-limits requests by account.
-
-### Market data and valuation
-
-Atrial supports native SOL and wrapped SOL, USDC, USDT, and JUP. SPL balances are aggregated by the exact supported mint. The app multiplies each confirmed balance by the corresponding USD price to estimate the portfolio's value. Each goal's coverage is the estimated wallet value divided by its own target amount. The same balance is compared with each goal individually.
-
-The 7-, 30- and 90-day charts value the wallet’s current quantities using CoinGecko daily historical prices for completed UTC days. Atrial calculates a point when each held asset has a price for that date. Switching ranges uses the data already loaded for the connected wallet. When a current market price is missing, the app still shows confirmed balances and the subtotal for priced positions.
-
-- Wallet discovery and account lifecycle follow the [Wallet Standard](https://github.com/wallet-standard/wallet-standard).
-- On phones, Care Fund offers links that open the configured HTTPS site in the wallet’s in-app browser. Sign in to Atrial there and connect the wallet. [Phantom browse link](https://docs.phantom.com/phantom-deeplinks/other-methods/browse) · [Solflare browse link](https://docs.solflare.com/solflare/technical/deeplinks/other-methods/browse)
-- On-chain reads use [Solana mainnet RPC](https://solana.com/docs/rpc).
-- Asset names and spot data use [CoinGecko markets](https://docs.coingecko.com/reference/coins-markets). Daily history uses the [CoinGecko market chart endpoint](https://docs.coingecko.com/reference/coins-id-market-chart).
+- **Care Fund.** PostgreSQL stores goal targets, due dates and the amounts users record as saved. A profile owner can keep one private goal per appointment or test, including for their dependants. PostgreSQL keeps the goal and clears its link if the care event is deleted. The portfolio endpoint requires a session and rate-limits requests by account. External wallet connections are kept in client state.
 
 ### Privy sign-in and wallet export
 
 1. Create an app in Privy and add the Atrial HTTPS origin to its allowed origins. Use a separate development app and allow `http://localhost:3000` for local testing. [Privy app setup](https://docs.privy.io/basics/get-started/dashboard/create-new-app)
-2. Enable and save email, Google, X and external wallets in Privy’s Login Methods. To enable Apple on a new app, enter the Apple Service ID, Team ID, Key ID and signing key before saving. Privy’s live settings determine which methods appear. [Privy login methods](https://docs.privy.io/basics/get-started/dashboard/configure-login-methods)
+2. Enable and save email, Google, X and external wallets in Privy’s Login Methods. Privy’s live settings determine which methods appear. [Privy login methods](https://docs.privy.io/basics/get-started/dashboard/configure-login-methods)
 3. Set `NEXT_PUBLIC_PRIVY_APP_ID` and `PRIVY_APP_SECRET` together in your deployment. Apply the database migrations before deploying. Redeploy after setting the public App ID. [Privy app secrets](https://docs.privy.io/basics/get-started/dashboard/app-secrets)
 4. Choose **Continue with Privy** for email or social sign-in, or **Sign in with a Solana wallet** for Phantom, Solflare and compatible wallets. Privy creates an embedded Solana wallet during sign-in. Open **Settings → Atrial wallet** to check the address, or select **Use Atrial wallet** in Care Fund to load balances. [Privy wallet sign-in](https://docs.privy.io/authentication/user-authentication/login-methods/wallet)
 
@@ -138,21 +169,32 @@ npm run test:e2e
 npm run build
 ~~~
 
-The unit suite covers date and DST handling, validation, mint aggregation, valuations, chart ranges, goal coverage and Privy token verification. The pgTAP suite exercises RLS, Privy account ownership and email claims, caregiver grants and revocation, follow-up ordering, dose history, and reminder deduplication, leasing and retry. Playwright starts a production build by default and can reuse a running local server outside CI. It uses local Supabase to test session creation, scheduling, reminder links, timeline, caregiver access and responsive navigation. Its Wallet Standard fixture registers a public address and calls the real Solana RPC and CoinGecko endpoints for balance, valuation and chart assertions. Playwright uses a local service key to create and clean up temporary accounts.
+The unit suite covers dates and DST, validation, mint aggregation, valuation, quote age, chart ranges, goal coverage and Privy token verification. pgTAP verifies RLS, Privy account ownership, caregiver grants and revocation, linked goal ownership and uniqueness, follow-up ordering, dose history and reminder deduplication, leasing and retry. Playwright uses disposable accounts in local Supabase and exercises the healthcare workflows, linked goals, reminder links and responsive navigation. Its Wallet Standard fixture connects a public address and calls the configured Solana RPC and CoinGecko REST API for balances, valuation and historical goal coverage. Playwright starts a production build by default and reuses an existing local server outside CI.
 
 With a configured Privy development app, test an email-code sign-in and the enabled OAuth providers from the sign-in screen. Verify that the same linked identity returns to the same Atrial account, the Solana address appears in Settings, the export dialog opens, and Care Fund loads that address’s balances. [Privy test accounts](https://docs.privy.io/recipes/using-test-accounts)
 
 With Microsoft Edge and the configured VAPID pair, set `E2E_WEB_PUSH=1` in `.env.local` and run `npm run test:e2e -- -g "receives real Web Push"`. This test registers a browser subscription, runs the authenticated reminder worker, checks the actual notification payload and disables the subscription again.
 
-## Hackathon demo
+## Production walkthrough on desktop and phone
 
-1. Sign in with Privy or a Solana wallet and schedule a medication. Mark a dose taken and find it in the timeline.
-2. Schedule a hospital visit and a lab test. Give the visit an advance reminder that is already due. Open the reminder from the inbox and confirm it leads to the visit. Mark the visit complete and add a follow-up.
-3. Create a dependant and accept a viewing invitation using a separate verified account. Check that the shared profile is visible to that account and test revocation.
-4. Create a Care Fund goal, then connect Phantom, Solflare or another Wallet Standard wallet with supported mainnet assets. Check the on-chain quantities, CoinGecko prices and how much of the goal those assets could cover. Change the chart range and disconnect. The goal remains available.
-5. Enable device reminders on a supported browser. Schedule another appointment with its reminder already due. Wait for the next worker tick and open the generic alert to check the private inbox.
+Use the deployed HTTPS URL, example care records, two email accounts you can verify and a Solana wallet with a supported mainnet asset. Use separate browser profiles for the owner and caregiver. [Open Atrial](https://atrial-6j5s.vercel.app/)
 
-The listing requests a live app or demo link, a public GitHub repository and a publicly viewable demo video of up to three minutes. Registered builders can use a CoinGecko Analyst key with `COINGECKO_API_TIER=pro`. [Superteam Earn listing](https://superteam.fun/earn/listing/long-tail-consumer-apps-with-coingecko-data/)
+1. On a clean browser profile, choose **Continue with Privy → Email**. Enter the code from Privy and check that the dashboard opens. In **Settings → Atrial wallet**, check the Solana address. Open **Advanced wallet options → Export private key** and close the dialog at the prompt. Keep that screen out of recordings.
+2. Under **Settings → Account**, expand **Link sign-in methods** and choose **Link Solana wallet**. Approve the wallet challenge, sign out, then choose **Sign in with a Solana wallet**. Confirm the original care profile and embedded address are still there. With Google and X enabled, use each method in its own clean browser session to verify the provider returns to Atrial.
+3. In **Family care**, add a dependant and open **Manage caregiver access** on their card. Invite the second verified email with **Can view care**. Sign in as that account on the other device, open the link and accept. Check that the shared profile appears. Remove access from the owner account and reload the caregiver’s page to verify revocation.
+4. On the phone, open **Notifications → Enable device push** and allow notifications. On iOS, add Atrial to the Home Screen and launch it there first. Schedule an appointment for an hour from now with **Remind me** set to **2 hours before**. After the next worker tick, open the generic alert and then the inbox item. It should open the appointment for the correct profile.
+5. On the appointment, choose **Plan cost**, enter an example USD target and record an amount saved. Open the personal dashboard and verify that it shows the goal and saved amount. In Care Fund, connect a Solana wallet with supported holdings. Check the balance, price timestamp and estimated coverage. Switch the chart from 30 to 7 days to update the comparison. Disconnect and verify that you can still edit the recorded savings.
+
+## Three-minute hackathon demo
+
+| Time | Show |
+| --- | --- |
+| 0:00–0:35 | Introduce the care problem, sign in and show today’s schedule. Record a dose and find it in the timeline. |
+| 0:35–1:15 | Show the appointment, its reminder and the option to plan its cost. Briefly show the dependant profile or the caregiver view. |
+| 1:15–2:40 | Create the linked goal and record what you’ve put aside. Connect a wallet with supported assets. Show the confirmed Solana balance, CoinGecko quote time and how the 7- and 30-day coverage comparisons differ. |
+| 2:40–3:00 | Disconnect the wallet and show the savings progress from the personal dashboard. Share the live URL. |
+
+Upload the video to YouTube, Loom or X and verify that it opens from a signed-out browser. The track closes on **15 December 2026 at 23:59 UTC**. [Submission instructions](https://superteam.fun/earn/listing/long-tail-consumer-apps-with-coingecko-data/)
 
 ## Photo credit
 

@@ -6,7 +6,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "Atrial · Your health, organised", template: "%s · Atrial" },
-  description: "Organise medications, appointments, medical tests and family care in one private workspace.",
+  description: "Organise medications, appointments, medical tests, family care and healthcare savings in one private workspace.",
   applicationName: "Atrial",
   icons: { icon: "/icon-192.png", apple: "/icon-192.png" },
 };

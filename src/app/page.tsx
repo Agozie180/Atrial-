@@ -34,7 +34,7 @@ export default async function Home() {
         <div className="hero-copy">
           <p className="hero-label"><span /> Personal healthcare organisation</p>
           <h1>Your health.<br />Your schedule.<br /><em>Your peace of mind.</em></h1>
-          <p className="hero-description">Bring medications, appointments and medical tests into one private workspace for yourself and the people you care for.</p>
+          <p className="hero-description">Organise medications, appointments and medical tests, and plan for care expenses in one private workspace for you and your family.</p>
           <div className="hero-actions">
             <Link href="/sign-up" className="button primary">Create your account <ArrowRight size={18} /></Link>
             <a href="#features" className="button secondary">Explore Atrial <ArrowDown size={17} /></a>
@@ -69,8 +69,8 @@ export default async function Home() {
         </article>
         <article className="planning-card fund-card" id="care-fund">
           <IconTile icon={Wallet} tone="sand" />
-          <h2>Set a goal for future care.</h2>
-          <p>Create a healthcare savings goal. If you choose to connect a Solana wallet, use CoinGecko market data to see how much of the goal it could cover.</p>
+          <h2>Care Fund</h2>
+          <p>Set savings goals for upcoming visits and tests, then track what you’ve saved. Connect a Solana wallet to compare its value with your goals using CoinGecko prices.</p>
           <Link href={authLink("/sign-up", "/care-fund")} className="text-link">Explore Care Fund <ArrowRight size={17} /></Link>
         </article>
       </section>

@@ -86,12 +86,16 @@ export const recordSchema = z.object({
   date, time: clock, time_zone: timeZone,
 });
 
+const usdAmount = z.string().trim().regex(/^\d{1,10}(\.\d{1,2})?$/, "Enter an amount in USD with up to two decimal places.").transform(Number);
+
 export const goalSchema = z.object({
   name: required(100, "Goal name"),
-  target_usd: z.string().trim().regex(/^\d{1,10}(\.\d{1,2})?$/, "Enter an amount in USD with up to two decimal places.")
-    .transform(Number).pipe(z.number().gt(0, "Enter a target above zero.")),
+  target_usd: usdAmount.pipe(z.number().gt(0, "Enter a target above zero.")),
+  saved_usd: z.union([usdAmount, z.literal("").transform(() => 0)]).optional(),
   target_date: nullableDate,
 });
+
+export const goalSourceSchema = z.object({ kind: z.enum(["appointment", "test"]), source: id });
 
 export function fields(formData: FormData, names: readonly string[]) {
   return Object.fromEntries(names.map((name) => [name, formData.get(name) ?? ""]));

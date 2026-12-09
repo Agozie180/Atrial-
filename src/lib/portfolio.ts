@@ -21,6 +21,7 @@ export type Portfolio = {
   holdings: Holding[];
   pricedSubtotalUsd: number;
   estimatedUsd: number | null;
+  oldestPriceAt: string | null;
   history: ChartPoint[];
   historyStatus: "available" | "unavailable" | "empty";
   asOf: string;
@@ -68,7 +69,11 @@ export function valueHoldings(
     return { asset, amount, market: quote, valueUsd: quote?.price != null ? Number(amount) * quote.price : null };
   });
   const pricedSubtotalUsd = holdings.reduce((total, holding) => total + (holding.valueUsd ?? 0), 0);
-  return { holdings, pricedSubtotalUsd, estimatedUsd: holdings.every((holding) => holding.valueUsd !== null) ? pricedSubtotalUsd : null };
+  const estimatedUsd = holdings.every((holding) => holding.valueUsd !== null) ? pricedSubtotalUsd : null;
+  const quoteTimes = holdings.map(({ market }) => Date.parse(market?.updatedAt ?? ""));
+  const oldestPriceAt = estimatedUsd !== null && holdings.length > 0 && quoteTimes.every(Number.isFinite)
+    ? new Date(Math.min(...quoteTimes)).toISOString() : null;
+  return { holdings, pricedSubtotalUsd, estimatedUsd, oldestPriceAt };
 }
 
 export function historicalValues(
@@ -98,6 +103,16 @@ export function historyWindow(history: ChartPoint[], asOf: string, days: Duratio
 
 export function goalCoverage(value: number | null, target: number) {
   return value === null ? null : { percent: value / target * 100, remaining: Math.max(0, target - value) };
+}
+
+export function historicalGoalCoverage(history: ChartPoint[], target: number) {
+  if (history.length < 2) return null;
+  const values = history.map(({ value }) => value);
+  return {
+    pricedDays: values.length,
+    coveredDays: values.filter((value) => value >= target).length,
+    largestGap: Math.max(0, target - Math.min(...values)),
+  };
 }
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });

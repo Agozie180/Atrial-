@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { aggregateHoldings, assets, decimalAmount, estimatedMoney, goalCoverage, historicalValues, historyWindow, isWalletAddress, valueHoldings } from "../../src/lib/portfolio";
+import { aggregateHoldings, assets, decimalAmount, estimatedMoney, goalCoverage, historicalGoalCoverage, historicalValues, historyWindow, isWalletAddress, valueHoldings } from "../../src/lib/portfolio";
+import { goalSchema } from "../../src/lib/validation";
 import { walletBrowseLinks } from "../../src/lib/wallet-links";
 
 const market = { name: "Solana", price: 100, change24h: null, marketCap: null, updatedAt: null };
 
 describe("Care Fund calculations", () => {
+  it("validates saved amounts as non-negative USD values and keeps older forms compatible", () => {
+    const goal = { name: "Check-up", target_usd: "100", target_date: "" };
+    expect(goalSchema.parse(goal).saved_usd).toBeUndefined();
+    expect(goalSchema.parse({ ...goal, saved_usd: "" }).saved_usd).toBe(0);
+    expect(goalSchema.parse({ ...goal, saved_usd: "125.50" }).saved_usd).toBe(125.5);
+    expect(goalSchema.safeParse({ ...goal, saved_usd: "-1" }).success).toBe(false);
+    expect(goalSchema.safeParse({ ...goal, saved_usd: "1.005" }).success).toBe(false);
+  });
+
   it("checks Solana address encoding and aggregates exact balances by mint", () => {
     expect(isWalletAddress(assets[1].mint)).toBe(true);
     expect(isWalletAddress("0".repeat(44))).toBe(false);
@@ -30,6 +40,17 @@ describe("Care Fund calculations", () => {
     expect(goalCoverage(valued.estimatedUsd, 300)).toEqual({ percent: 67, remaining: 99 });
   });
 
+  it("reports the oldest quote timestamp only when every priced holding has one", () => {
+    const balances = [{ asset: assets[0], amount: "2" }, { asset: assets[1], amount: "10" }];
+    const quotes = new Map([
+      ["solana", { ...market, updatedAt: "2026-12-09T15:20:00Z" }],
+      ["usd-coin", { ...market, price: 1, updatedAt: "2026-12-09T15:15:00Z" }],
+    ]);
+    expect(valueHoldings(balances, quotes).oldestPriceAt).toBe("2026-12-09T15:15:00.000Z");
+    expect(valueHoldings(balances, new Map([["solana", market]])).oldestPriceAt).toBeNull();
+    expect(valueHoldings(balances, new Map([["solana", market], ["usd-coin", { ...market, price: 1 }]])).oldestPriceAt).toBeNull();
+  });
+
   it("values today’s holdings only on days with a real price for every holding", () => {
     const balances = [{ asset: assets[0], amount: "2" }, { asset: assets[1], amount: "10" }];
     const series = new Map([
@@ -43,6 +64,13 @@ describe("Care Fund calculations", () => {
     const history = ["2026-03-24", "2026-03-25", "2026-03-31", "2026-04-01"].map((day) => ({ day, value: 100 }));
     expect(historyWindow(history, "2026-04-01T00:01:05.000Z", 7).map(({ day }) => day)).toEqual(["2026-03-25", "2026-03-31"]);
     expect(historyWindow(history, "2026-04-01T00:01:05.000Z", 90)).toHaveLength(3);
+  });
+
+  it("counts priced days that covered the cost, including an exact match", () => {
+    const prices = [110, 125, 132].map((value, index) => ({ day: "2026-04-0" + (index + 1), value }));
+    expect(historicalGoalCoverage(prices, 125)).toEqual({ pricedDays: 3, coveredDays: 2, largestGap: 15 });
+    expect(historicalGoalCoverage(prices.slice(0, 1), 125)).toBeNull();
+    expect(historicalGoalCoverage(prices, 100)?.largestGap).toBe(0);
   });
 
   it("keeps a positive balance visible even when its estimated value is below one cent", () => {

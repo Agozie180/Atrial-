@@ -96,8 +96,8 @@ async function dailyPrices(id: string) {
   const data = z.object({ prices: z.array(z.tuple([z.number().int().positive(), z.number().positive()])) })
     .parse(await coinGecko(path, 3600));
   const daysByPrice = new Map<string, number>();
-  for (const [timestamp, price] of data.prices.sort((a, b) => a[0] - b[0])) {
-    daysByPrice.set(new Date(timestamp).toISOString().slice(0, 10), price);
+  for (const [timestamp, price] of data.prices) {
+    if (timestamp % 86_400_000 === 0) daysByPrice.set(new Date(timestamp).toISOString().slice(0, 10), price);
   }
   return daysByPrice;
 }

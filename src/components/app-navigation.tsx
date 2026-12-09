@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   Bell, CalendarDays, ChevronDown, FlaskConical, HeartHandshake, LayoutDashboard, List, Menu, Pill,
-  Settings2, Wallet, X,
+  Settings2, Target, X,
 } from "lucide-react";
 import { switchProfile } from "@/lib/actions/family";
 import type { CareProfile } from "@/lib/database.types";
@@ -20,8 +20,8 @@ const health = [
   { href: "/timeline", title: "Health timeline", icon: List },
 ];
 const planning = [
+  { href: "/care-fund", title: "Care Fund", icon: Target },
   { href: "/family", title: "Family care", icon: HeartHandshake },
-  { href: "/care-fund", title: "Care Fund", icon: Wallet },
 ];
 const account = [
   { href: "/notifications", title: "Notifications", icon: Bell },
