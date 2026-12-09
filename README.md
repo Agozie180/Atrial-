@@ -87,9 +87,28 @@ The 7-, 30- and 90-day charts value the wallet’s current quantities using Coin
 
 1. Create a hosted Supabase project and apply the migrations in supabase/migrations. Use supabase link followed by supabase db push, or apply them in order through your migration pipeline.
 2. Set the Supabase Auth Site URL to your HTTPS origin and allow the application's /auth/confirm redirect path including its query string. Use the HTML in supabase/templates for the **Confirm signup** and **Reset password** emails. The templates expect the app's redirect URL with its next parameter. Configure your SMTP provider and test delivery for both flows. [Supabase Auth setup](https://supabase.com/docs/guides/auth/auth-email-templates)
-3. Deploy the Next.js app with the variables above. The included vercel.json configures a per-minute cron for /api/cron/notifications. This cadence requires Vercel Pro or Enterprise. Use an HTTPS scheduler on other hosts and send an Authorization header with CRON_SECRET as the Bearer token on each request. Point NEXT_PUBLIC_SITE_URL to the production origin. [Vercel Cron Jobs](https://vercel.com/docs/cron-jobs)
-4. Use a production Solana mainnet endpoint and add a CoinGecko key with the right tier for your traffic. Set the VAPID keys and contact address. Enable push from Notifications in a supported HTTPS browser. On supported iOS versions, add Atrial to the Home Screen and launch it from there.
-5. Verify that the cron endpoint returns HTTP 200, an upcoming due reminder reaches the private inbox, and a subscribed device receives the generic alert. Monitor the worker response counts and upstream failures in your deployment logs.
+3. Deploy the Next.js app with the variables above. Point NEXT_PUBLIC_SITE_URL to the production HTTPS origin. The included vercel.json works on Vercel Hobby. A full Node.js web service also supports the app. [Next.js hosting](https://nextjs.org/docs/app/getting-started/deploying)
+4. Schedule the reminder worker using Supabase Cron or another HTTPS scheduler. Send `GET /api/cron/notifications` every minute with `Authorization: Bearer <CRON_SECRET>`.
+5. Use a production Solana mainnet endpoint and add a CoinGecko key with the right tier for your traffic. Set the VAPID keys and contact address. Enable push from Notifications in a supported HTTPS browser. On supported iOS versions, add Atrial to the Home Screen and launch it from there.
+6. Verify that the cron endpoint returns HTTP 200, a due reminder reaches the private inbox, and a subscribed device receives the generic alert. Monitor the worker response counts and upstream failures in your deployment logs.
+
+### Schedule reminders on Supabase
+
+Enable Cron and the `pg_net` extension on the hosted Supabase project. Store the app's HTTPS reminder endpoint in Vault as `atrial_cron_url` and the matching `CRON_SECRET` as `atrial_cron_secret`. Use your stable production domain for the endpoint. Then run the following in the Supabase SQL Editor. [Supabase Cron](https://supabase.com/docs/guides/cron/quickstart) · [Supabase Vault](https://supabase.com/docs/guides/database/vault)
+
+~~~sql
+select cron.schedule('atrial-notifications', '* * * * *', $$
+  select net.http_get(
+    url := (select decrypted_secret from vault.decrypted_secrets where name = 'atrial_cron_url'),
+    headers := jsonb_build_object('Authorization', 'Bearer ' || (
+      select decrypted_secret from vault.decrypted_secrets where name = 'atrial_cron_secret'
+    )),
+    timeout_milliseconds := 65000
+  );
+$$);
+~~~
+
+Check the HTTP result in `net._http_response`. Cron records whether it queued the HTTP request. A successful delivery to the app also has an HTTP 200 response. [Supabase pg_net](https://supabase.com/docs/guides/database/extensions/pg_net)
 
 ## Test
 
