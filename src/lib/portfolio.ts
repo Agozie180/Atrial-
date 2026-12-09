@@ -1,0 +1,108 @@
+import { base58 } from "@scure/base";
+
+export const mainnetChain = "solana:mainnet";
+export const tokenProgram = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+export const maxHistoryDays = 90;
+
+export const assets = [
+  { id: "solana", symbol: "SOL", name: "Solana", mint: "So11111111111111111111111111111111111111112", decimals: 9 },
+  { id: "usd-coin", symbol: "USDC", name: "USDC", mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", decimals: 6 },
+  { id: "tether", symbol: "USDT", name: "Tether", mint: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", decimals: 6 },
+  { id: "jupiter-exchange-solana", symbol: "JUP", name: "Jupiter", mint: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", decimals: 6 },
+] as const;
+
+export type Asset = typeof assets[number];
+export type AssetId = Asset["id"];
+export type Duration = 7 | 30 | 90;
+export type Market = { name: string; price: number | null; change24h: number | null; marketCap: number | null; updatedAt: string | null };
+export type Holding = { asset: Asset; amount: string; market: Market | null; valueUsd: number | null };
+export type ChartPoint = { day: string; value: number };
+export type Portfolio = {
+  holdings: Holding[];
+  pricedSubtotalUsd: number;
+  estimatedUsd: number | null;
+  history: ChartPoint[];
+  historyStatus: "available" | "unavailable" | "empty";
+  asOf: string;
+};
+
+export function isWalletAddress(value: string) {
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value)) return false;
+  try {
+    return base58.decode(value).length === 32;
+  } catch {
+    return false;
+  }
+}
+
+export function decimalAmount(raw: bigint, decimals: number) {
+  if (decimals === 0) return raw.toString();
+  const text = raw.toString().padStart(decimals + 1, "0");
+  const fraction = text.slice(-decimals).replace(/0+$/, "");
+  return text.slice(0, -decimals) + (fraction ? "." + fraction : "");
+}
+
+export function aggregateHoldings(lamports: bigint, accounts: { mint: string; amount: string; decimals: number }[]) {
+  const balances = new Map<AssetId, bigint>([["solana", lamports]]);
+  const byMint = new Map<string, Asset>(assets.map((asset) => [asset.mint, asset]));
+  for (const account of accounts) {
+    const asset = byMint.get(account.mint);
+    if (!asset) continue;
+    if (asset.decimals !== account.decimals || !/^\d{1,20}$/.test(account.amount)) {
+      throw new Error("Unexpected token account amount");
+    }
+    balances.set(asset.id, (balances.get(asset.id) ?? 0n) + BigInt(account.amount));
+  }
+  return assets.flatMap((asset) => {
+    const balance = balances.get(asset.id) ?? 0n;
+    return balance > 0n ? [{ asset, amount: decimalAmount(balance, asset.decimals) }] : [];
+  });
+}
+
+export function valueHoldings(
+  balances: { asset: Asset; amount: string }[],
+  market: Map<string, Market>,
+) {
+  const holdings = balances.map(({ asset, amount }) => {
+    const quote = market.get(asset.id) ?? null;
+    return { asset, amount, market: quote, valueUsd: quote?.price != null ? Number(amount) * quote.price : null };
+  });
+  const pricedSubtotalUsd = holdings.reduce((total, holding) => total + (holding.valueUsd ?? 0), 0);
+  return { holdings, pricedSubtotalUsd, estimatedUsd: holdings.every((holding) => holding.valueUsd !== null) ? pricedSubtotalUsd : null };
+}
+
+export function historicalValues(
+  balances: { asset: Asset; amount: string }[],
+  priceSeries: Map<string, Map<string, number>>,
+): ChartPoint[] {
+  if (!balances.length) return [];
+  const first = priceSeries.get(balances[0].asset.id);
+  if (!first) return [];
+  return [...first.keys()].sort().flatMap((day) => {
+    const values = balances.map(({ asset, amount }) => {
+      const price = priceSeries.get(asset.id)?.get(day);
+      return price === undefined ? undefined : Number(amount) * price;
+    });
+    if (values.some((value) => value === undefined)) return [];
+    return [{ day, value: values.reduce<number>((total, value) => total + (value ?? 0), 0) }];
+  });
+}
+
+export function historyWindow(history: ChartPoint[], asOf: string, days: Duration) {
+  const today = asOf.slice(0, 10);
+  const start = new Date(today + "T00:00:00Z");
+  start.setUTCDate(start.getUTCDate() - days);
+  const firstDay = start.toISOString().slice(0, 10);
+  return history.filter(({ day }) => day >= firstDay && day < today);
+}
+
+export function goalCoverage(value: number | null, target: number) {
+  return value === null ? null : { percent: value / target * 100, remaining: Math.max(0, target - value) };
+}
+
+const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
+const unitUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 8 });
+export const money = (value: number) => usd.format(value);
+export const unitPrice = (value: number) => value < 0.01 ? unitUsd.format(value) : usd.format(value);
+export const estimatedMoney = (value: number) => value > 0 && value < 1e-8 ? "<" + unitUsd.format(1e-8) : unitPrice(value);
+export const percent = (value: number) => new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value) + "%";
