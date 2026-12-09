@@ -2,7 +2,7 @@
 
 **Your health. Your schedule. Your peace of mind.**
 
-Atrial is a private healthcare organiser for daily medication, hospital visits, lab tests and family care. Care Fund is an optional workspace for healthcare savings goals and read-only Solana wallet estimates. Atrial was built for the [Solana Long Tail Consumer Apps with CoinGecko Data hackathon](https://superteam.fun/earn/listing/long-tail-consumer-apps-with-coingecko-data/).
+Atrial is a private healthcare organiser for daily medication, hospital visits, lab tests and family care. **Care Fund is a core feature of Atrial.** Create healthcare savings goals and connect a Solana wallet if you want a read-only estimate powered by CoinGecko. Atrial was built for the [Solana Long Tail Consumer Apps with CoinGecko Data hackathon](https://superteam.fun/earn/listing/long-tail-consumer-apps-with-coingecko-data/).
 
 [Open the live Atrial app](https://atrial-6j5s.vercel.app/)
 
