@@ -4,6 +4,12 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
   turbopack: { root: process.cwd() },
+  async redirects() {
+    return [
+      { source: "/forgot-password", destination: "/sign-in", permanent: false },
+      { source: "/reset-password", destination: "/sign-in", permanent: false },
+    ];
+  },
   async headers() {
     return [
       {

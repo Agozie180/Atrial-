@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, LockKeyhole, Wallet } from "lucide-react";
 import { ProfileForm } from "@/components/profile-form";
+import { PrivySignInMethods } from "@/components/privy-sign-in-methods";
 import { PrivyWalletSettings } from "@/components/privy-wallet";
 import { IconTile, PageHeading, Success, type QueryPage } from "@/components/ui";
+import { isInternalAccountEmail } from "@/lib/auth-paths";
 import { privyAppId } from "@/lib/privy/config";
 import { workspace } from "@/lib/session";
 
@@ -13,6 +15,7 @@ export default async function Settings({ searchParams }: QueryPage) {
   const { supabase, user, personal } = await workspace();
   const appId = privyAppId();
   const account = appId ? await supabase.from("privy_accounts").select("privy_user_id").eq("user_id", user.id).maybeSingle() : null;
+  const verifiedEmail = user.email_confirmed_at && !isInternalAccountEmail(user.email) ? user.email : undefined;
   const query = await searchParams;
   return <>
     <PageHeading title="Settings" description="Manage your personal profile and account." />
@@ -23,8 +26,8 @@ export default async function Settings({ searchParams }: QueryPage) {
       </section>
       <div className="section-stack">
         <section className="panel section-stack"><div className="card-top"><IconTile icon={LockKeyhole} /><div>
-          <h2 className="subheading">Account</h2><p className="muted wrap-content">{user.email}</p></div></div>
-          <Link className="text-link" href="/forgot-password">Reset password <ArrowRight size={15} /></Link>
+          <h2 className="subheading">Account</h2><p className="muted wrap-content">{verifiedEmail ?? "Privy account"}</p></div></div>
+          {account?.data && <PrivySignInMethods linkedId={account.data.privy_user_id} needsEmail={!verifiedEmail} />}
           <Link className="text-link" href="/notifications">Device reminders <ArrowRight size={15} /></Link>
         </section>
         {account && <section className="panel section-stack">

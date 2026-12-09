@@ -6,7 +6,7 @@ import { timeZone } from "@/lib/validation";
 export const runtime = "nodejs";
 
 const exchange = z.object({
-  intent: z.enum(["sign-in", "link"]),
+  intent: z.enum(["sign-in", "link", "sync-email"]),
   timeZone: timeZone.catch("UTC"),
 });
 

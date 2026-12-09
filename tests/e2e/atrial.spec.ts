@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { chromium, expect, test, type Page } from "@playwright/test";
+import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
+import { internalAccountDomain } from "../../src/lib/auth-paths";
 import type { Database } from "../../src/lib/database.types";
 import { dayBounds, formatDay, localFields } from "../../src/lib/schedule";
 import type { Portfolio } from "../../src/lib/portfolio";
 
-const testPassword = "Atrial-test-" + randomUUID();
 const testEmail = () => "atrial-" + randomUUID().slice(0, 12) + "@example.test";
 const zone = "Africa/Lagos";
-const localMail = process.env.E2E_MAIL_URL || "http://127.0.0.1:54324";
 const accountIds = new Set<string>();
 let browserErrors: string[];
 
@@ -24,18 +24,30 @@ function admin() {
 async function createAccount(name: string) {
   const email = testEmail();
   const result = await admin().auth.admin.createUser({
-    email, password: testPassword, email_confirm: true, user_metadata: { display_name: name, time_zone: zone },
+    email, email_confirm: true, user_metadata: { display_name: name, time_zone: zone },
   });
   if (result.error) throw result.error;
   accountIds.add(result.data.user.id);
   return { email, id: result.data.user.id };
 }
 
-async function signIn(page: Page, email: string, password = testPassword) {
+async function signIn(page: Page, email: string) {
   await page.goto("/sign-in");
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  const origin = new URL(page.url()).origin;
+  const context = page.context();
+  const { data, error } = await admin().auth.admin.generateLink({ type: "magiclink", email });
+  if (error) throw error;
+  const auth = createServerClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+    cookies: {
+      getAll: () => context.cookies(origin),
+      setAll: (cookies) => context.addCookies(cookies.map(({ name, value, options }) => ({
+        name, value, domain: new URL(origin).hostname, path: options.path ?? "/", httpOnly: true, sameSite: "Lax",
+      }))),
+    },
+  });
+  const session = await auth.auth.verifyOtp({ type: "email", token_hash: data.properties.hashed_token });
+  if (session.error) throw session.error;
+  await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/dashboard$/);
 }
 
@@ -51,23 +63,6 @@ async function reminderTick(page: Page) {
   const response = await page.request.get("/api/cron/notifications", { headers: { Authorization: "Bearer " + secret } });
   expect(response.ok()).toBe(true);
   return await response.json() as { scheduled: boolean; push: "unconfigured" | { sent: number } };
-}
-
-async function findEmailLink(email: string, subject: string) {
-  let link = "";
-  await expect.poll(async () => {
-    const url = new URL("/api/v1/search", localMail);
-    url.searchParams.set("query", "to:" + email);
-    const response = await fetch(url);
-    if (!response.ok) return "";
-    const { messages } = await response.json() as { messages: { ID: string; Subject: string }[] };
-    const message = messages.find((item) => item.Subject === subject);
-    if (!message) return "";
-    const content = await (await fetch(new URL("/api/v1/message/" + message.ID, localMail))).json() as { HTML: string };
-    link = content.HTML.match(/href="([^"]+)"/)?.[1]?.replaceAll("&amp;", "&") ?? "";
-    return link;
-  }, { timeout: 25_000 }).not.toBe("");
-  return link;
 }
 
 test.beforeEach(({ page }) => {
@@ -110,6 +105,10 @@ test("public entry points are responsive and private routes require authenticati
     headers: { Origin: baseURL! }, data: { intent: "sign-in" },
   });
   expect(noPrivySession.status()).toBe(401);
+  for (const path of ["/sign-in", "/sign-up"]) {
+    await page.goto(path);
+    await expect(page.locator('input[type="email"], input[type="password"], input[name="display_name"]')).toHaveCount(0);
+  }
 });
 
 test("a Privy-provisioned account can establish a real Supabase session", async () => {
@@ -137,40 +136,23 @@ test("a Privy-provisioned account can establish a real Supabase session", async 
     .toEqual({ owner_id: userId, name: "Privy test", time_zone: zone });
 });
 
-test("signup verifies email and password recovery uses a real Supabase email", async ({ page }) => {
-  const email = testEmail();
-  await page.goto("/sign-up");
-  await page.getByLabel("Your name").fill("Maya Okafor");
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password", { exact: false }).fill(testPassword);
-  await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Check your inbox" })).toBeVisible();
-  const users = await admin().auth.admin.listUsers({ perPage: 100 });
-  const created = users.data.users.find((user) => user.email === email);
-  expect(created).toBeDefined();
-  if (created) accountIds.add(created.id);
-
-  await page.goto(await findEmailLink(email, "Confirm your Atrial account"));
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+test("a wallet-only account can access care and its internal address stays out of Settings", async ({ page }) => {
+  const email = randomUUID() + "@" + internalAccountDomain;
+  const created = await admin().auth.admin.createUser({
+    email, email_confirm: true, app_metadata: { atrial_privy_user_id: "did:privy:" + randomUUID() },
+    user_metadata: { display_name: "Maya Okafor", time_zone: zone },
+  });
+  if (created.error) throw created.error;
+  accountIds.add(created.data.user.id);
+  await signIn(page, email);
   await expect(page.getByRole("heading", { name: /maya/i })).toBeVisible();
+  await page.goto("/settings");
+  await expect(page.getByText(email, { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Privy account", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/$/);
-
-  await page.goto("/forgot-password");
-  await page.getByLabel("Email address").fill(email);
-  await page.getByRole("button", { name: "Send reset link" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "receive a reset link" })).toBeVisible();
-  await page.goto(await findEmailLink(email, "Reset your Atrial password"));
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page).toHaveURL(/\/reset-password$/);
-  const newPassword = testPassword + "-new";
-  await page.getByLabel("New password").fill(newPassword);
-  await page.getByRole("button", { name: "Update password" }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page).toHaveURL(/\/$/);
-  await signIn(page, email, newPassword);
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/sign-in\?next=%2Fdashboard$/);
 });
 
 test("medications, visits, tests, reminders and health records persist across the workspace", async ({ page }, info) => {

@@ -1,5 +1,7 @@
 import { errors, jwtVerify, type JWTVerifyGetKey } from "jose";
 import { z } from "zod";
+import { isInternalAccountEmail } from "../auth-paths";
+import { isWalletAddress } from "../portfolio";
 import { email } from "../validation";
 
 export const privyDid = /^did:privy:[A-Za-z0-9_-]{1,128}$/;
@@ -30,6 +32,10 @@ const linkedAccount = z.object({
   address: z.string().nullish(),
   email: z.string().nullish(),
   name: z.string().nullish(),
+  subject: z.string().nullish(),
+  chain_type: z.string().nullish(),
+  connector_type: z.string().nullish(),
+  verified_at: z.number().nullish(),
   first_verified_at: z.number().nullish(),
   latest_verified_at: z.number().nullish(),
 });
@@ -41,17 +47,23 @@ export const privyUser = z.object({
 });
 
 export function privyContact(accounts: z.infer<typeof privyUser>["linked_accounts"]) {
-  const contacts = accounts.flatMap((account) => {
-    if ((account.latest_verified_at ?? account.first_verified_at ?? 0) <= 0) return [];
+  const verified = accounts.filter((account) => (account.latest_verified_at ?? account.first_verified_at ?? account.verified_at ?? 0) > 0);
+  const contacts = verified.flatMap((account) => {
     if (account.type !== "email" && account.type !== "google_oauth" && account.type !== "apple_oauth") return [];
     const address = email.safeParse(account.type === "email" ? account.address : account.email);
-    if (!address.success) return [];
-    return [{ email: address.data, direct: account.type === "email",
-      name: account.type === "google_oauth" ? account.name?.trim().slice(0, 80) : undefined }];
+    if (!address.success || isInternalAccountEmail(address.data)) return [];
+    return [{ email: address.data, direct: account.type === "email" }];
   });
+  const profiles = verified.filter((account) =>
+    account.type === "google_oauth" || account.type === "apple_oauth" || account.type === "twitter_oauth",
+  );
+  const directEmail = contacts.find((contact) => contact.direct)?.email;
+  const wallet = verified.some((account) => account.type === "wallet" && account.chain_type === "solana" &&
+    account.connector_type !== "embedded" && typeof account.address === "string" && isWalletAddress(account.address));
   return {
-    addresses: contacts.map((contact) => contact.email),
-    email: (contacts.find((contact) => contact.direct) ?? contacts[0])?.email,
-    name: contacts.find((contact) => contact.name)?.name,
+    directEmail,
+    email: directEmail ?? contacts[0]?.email,
+    name: profiles.map((profile) => profile.name?.trim().slice(0, 80)).find(Boolean),
+    canSignIn: contacts.length > 0 || profiles.some((profile) => Boolean(profile.subject)) || wallet,
   };
 }

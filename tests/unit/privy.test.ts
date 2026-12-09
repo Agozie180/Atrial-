@@ -10,8 +10,9 @@ describe("Privy account identity", () => {
       { type: "email", address: "Jane@example.test", latest_verified_at: 102 },
     ])).toEqual({
       email: "jane@example.test",
-      addresses: ["google@example.test", "relay@example.test", "jane@example.test"],
+      directEmail: "jane@example.test",
       name: "Jane",
+      canSignIn: true,
     });
   });
 
@@ -21,7 +22,20 @@ describe("Privy account identity", () => {
       { type: "discord_oauth", email: "other@example.test", latest_verified_at: 100 },
       { type: "apple_oauth", email: null, latest_verified_at: 101 },
       { type: "google_oauth", email: "invalid", latest_verified_at: 0 },
-    ])).toEqual({ email: undefined, addresses: [], name: undefined });
+    ])).toEqual({ email: undefined, directEmail: undefined, name: undefined, canSignIn: false });
+  });
+
+  it("accepts verified X and external Solana identities without assigning a contact email", () => {
+    const x = { type: "twitter_oauth", subject: "test-account", latest_verified_at: 100 };
+    const wallet = { type: "wallet", chain_type: "solana", connector_type: "injected",
+      address: "11111111111111111111111111111111", latest_verified_at: 100 };
+    for (const account of [x, wallet]) {
+      expect(privyContact([account])).toMatchObject({ canSignIn: true, email: undefined, directEmail: undefined });
+    }
+    expect(privyContact([{ ...wallet, chain_type: "ethereum" }]).canSignIn).toBe(false);
+    expect(privyContact([{ ...wallet, connector_type: "embedded" }]).canSignIn).toBe(false);
+    expect(privyContact([{ ...wallet, latest_verified_at: null }]).canSignIn).toBe(false);
+    expect(privyContact([{ type: "email", address: "reserved@accounts.atrial.invalid", verified_at: 100 }]).canSignIn).toBe(false);
   });
 
   it("verifies the signature, app, issuer, token lifetime and session claims", async () => {

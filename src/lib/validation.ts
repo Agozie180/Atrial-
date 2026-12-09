@@ -9,9 +9,6 @@ export const timeZone = z.string().trim().transform((value, context) => {
   context.addIssue({ code: "custom", message: "Enter a valid IANA time zone." });
   return z.NEVER;
 });
-export const password = z.string().min(10, "Use at least 10 characters.").max(72)
-  .refine((value) => new TextEncoder().encode(value).length <= 72, "Use a password of at most 72 bytes.");
-
 const required = (max: number, name: string) => z.string().trim().min(1, name + " is required.").max(max);
 const optional = (max: number) => z.string().trim().max(max).transform((value) => value || null);
 const date = z.iso.date().refine((value) => value >= "1900-01-01" && value <= "2200-12-31", "Enter a date between 1900 and 2200.");

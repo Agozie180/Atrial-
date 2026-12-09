@@ -124,10 +124,8 @@ summary { cursor: pointer; }
 .auth-form-wrap .stack-form { margin-top: 22px; }
 .auth-form-wrap .primary { width: 100%; margin-top: 5px; }
 .auth-switch a { color: var(--brand); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
-.auth-alternative { display: grid; gap: 10px; margin-top: 18px; }
-.auth-divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: .84rem; }
-.auth-divider::before, .auth-divider::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
-.auth-alternative .privy-login > button { width: 100%; justify-content: space-between; }
+.auth-options { display: grid; gap: 12px; margin-top: 22px; }
+.auth-options .privy-login > button { width: 100%; }
 .privy-login, .privy-session { display: grid; justify-items: start; gap: 7px; }
 .auth-photo { position: relative; isolation: isolate; overflow: hidden; margin: 12px; border-radius: 23px; background: #b8a284; }
 .auth-photo img { object-position: 50% 40%; }

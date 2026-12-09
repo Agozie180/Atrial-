@@ -1,8 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { getAccessToken, useLogin, usePrivy } from "@privy-io/react-auth";
-import { ArrowRight, LoaderCircle } from "lucide-react";
+import { useLogin, usePrivy } from "@privy-io/react-auth";
+import { ArrowRight, LoaderCircle, Wallet } from "lucide-react";
+import { exchangePrivyAccount } from "@/lib/privy/client";
 
 type Props = { intent: "sign-in"; next: string; linkedId?: string } | { intent: "link" };
 
@@ -24,18 +25,7 @@ export function PrivyLogin(props: Props) {
     setPending(true);
     setError("");
     try {
-      const token = await getAccessToken();
-      if (!token) throw new Error("Your Privy session expired. Sign in again.");
-      const response = await fetch("/api/auth/privy", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-        body: JSON.stringify({ intent: props.intent, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
-        cache: "no-store",
-      });
-      if (!response.ok) {
-        const result = await response.json().catch(() => null);
-        throw new Error(result?.error || "Couldn’t finish signing in. Try again shortly.");
-      }
+      await exchangePrivyAccount(props.intent);
       if (props.intent === "link") window.location.reload();
       else window.location.assign(props.next);
     } catch (failure) {
@@ -48,7 +38,8 @@ export function PrivyLogin(props: Props) {
   const { login } = useLogin({
     onComplete: ({ user }) => void exchange(user.id),
     onError: (code) => {
-      if (code !== "exited_auth_flow") setError("Couldn’t sign in with Privy. Try again.");
+      if (code === "disallowed_login_method") setError("This sign-in method is unavailable. Choose another method.");
+      else if (code !== "exited_auth_flow") setError("Couldn’t complete sign-in. Try again.");
     },
   });
 
@@ -67,13 +58,15 @@ export function PrivyLogin(props: Props) {
     }
   }
 
-  async function begin() {
+  async function begin(wallet = false) {
     setError("");
     if (wrongAccount) {
       await endPrivySession();
       return;
     }
     if (authenticated && user) await exchange(user.id);
+    else if (props.intent === "link") login({ loginMethods: ["email"] });
+    else if (wallet) login({ loginMethods: ["wallet"] });
     else login();
   }
 
@@ -82,9 +75,13 @@ export function PrivyLogin(props: Props) {
   const contact = user?.email?.address ?? user?.google?.email ?? user?.apple?.email;
 
   return <div className="privy-login">
-    <button type="button" className="button secondary" disabled={!ready || pending} onClick={begin}>
+    <button type="button" className="button primary" disabled={!ready || pending} onClick={() => begin()}>
       {pending ? <><LoaderCircle className="spin" size={16} /> Connecting…</> : <>{label}<ArrowRight size={15} /></>}
     </button>
+    {props.intent === "sign-in" && !authenticated && <button type="button" className="button secondary"
+      disabled={!ready || pending} onClick={() => begin(true)}>
+      <Wallet size={16} /> Sign in with a Solana wallet
+    </button>}
     {authenticated && !wrongAccount && <div className="privy-session">
       {contact && <span className="small muted wrap-content">{contact}</span>}
       <button type="button" className="text-button" onClick={endPrivySession} disabled={pending}>Use a different Privy account</button>

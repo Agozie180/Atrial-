@@ -9,7 +9,7 @@ export function isWorkspacePath(path: string) {
 
 export function safeNext(candidate: unknown, fallback = "/dashboard") {
   if (typeof candidate !== "string") return fallback;
-  return isWorkspacePath(candidate) || candidate === "/reset-password" ||
+  return isWorkspacePath(candidate) ||
     /^\/invite\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(candidate) ? candidate : fallback;
 }
 
@@ -18,3 +18,9 @@ export function authLink(path: string, next: string) {
 }
 
 export const activeProfileCookie = "atrial-profile";
+
+export const internalAccountDomain = "accounts.atrial.invalid";
+
+export function isInternalAccountEmail(address?: string | null) {
+  return address?.toLowerCase().endsWith("@" + internalAccountDomain) ?? false;
+}

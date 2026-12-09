@@ -1,23 +1,24 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { createRemoteJWKSet } from "jose";
 import { createClient, type User } from "@supabase/supabase-js";
+import { internalAccountDomain, isInternalAccountEmail } from "@/lib/auth-paths";
 import type { Database } from "@/lib/database.types";
 import { supabaseConfig } from "@/lib/supabase/config";
 import { createServiceClient, createSupabase } from "@/lib/supabase/server";
-import { email } from "@/lib/validation";
 import { privyAppId } from "./config";
 import { privyContact, privyUser, verifyPrivyAccessToken } from "./identity";
 
 type ServiceClient = NonNullable<ReturnType<typeof createServiceClient>>;
 type Supabase = NonNullable<Awaited<ReturnType<typeof createSupabase>>>;
-type Exchange = { intent: "sign-in" | "link"; timeZone: string };
+type Exchange = { intent: "sign-in" | "link" | "sync-email"; timeZone: string };
 
 const invalidSession = { status: 401, error: "Your Privy session expired. Sign in again." };
 const unavailable = { status: 503, error: "Privy sign-in is temporarily unavailable. Try again shortly." };
 const conflict = { status: 409, error: "This Privy account can’t be used with the Atrial account that’s signed in." };
 const existingAccount = {
   status: 409,
-  error: "An Atrial account already uses this email. Sign in with your original method. You can link Privy to a password account in Settings.",
+  error: "An Atrial account already uses this email. Sign in with its original Privy method or verify the address using Continue with Email.",
 };
 const success = { status: 200 };
 const privyApi = "https://api.privy.io";
@@ -74,37 +75,55 @@ export async function exchangePrivySession(
   const linked = await findAccount(service, privyUserId);
   if (linked.error) return unavailable;
 
-  if (input.intent === "link" && !current) {
-    return { status: 401, error: "Sign in to Atrial before linking Privy." };
+  if (input.intent !== "sign-in" && !current) {
+    return { status: 401, error: "Sign in to Atrial to change your account details." };
   }
-  if (linked.data) {
-    if (current) return current.id === linked.data.user_id ? success : conflict;
+  if (current && linked.data && current.id !== linked.data.user_id) return conflict;
+  if (input.intent === "sync-email" && !linked.data) return conflict;
+  if (linked.data && input.intent !== "sync-email") {
+    if (current) return success;
     return startSession(service, supabase, linked.data.user_id);
   }
-  if (current && input.intent !== "link") return conflict;
+  if (current && input.intent === "sign-in") return conflict;
 
   const user = await readPrivyUser(appId, appSecret, privyUserId);
   if (!user) return unavailable;
   const contact = privyContact(user.linked_accounts);
-  if (!contact.email) {
-    return { status: 422, error: "Use a verified email address, Google account, or Apple account to continue." };
+  if (!contact.canSignIn) {
+    return { status: 422, error: "Choose an enabled Privy sign-in method or connect a Solana wallet." };
+  }
+
+  if (current && input.intent === "sync-email") {
+    if (!isInternalAccountEmail(current.email)) return success;
+    if (!contact.directEmail) return { status: 422, error: "Verify your email through Privy first." };
+    const update = await service.auth.admin.updateUserById(current.id, { email: contact.directEmail, email_confirm: true });
+    if (update.error?.code === "email_exists" || update.error?.code === "user_already_exists") {
+      return { status: 409, error: "This email belongs to another Atrial account." };
+    }
+    return update.error ? unavailable : success;
   }
 
   if (current) {
-    const address = email.safeParse(current.email);
-    if (!current.email_confirmed_at || !address.success || !contact.addresses.includes(address.data)) {
-      return { status: 409, error: "Link a Privy sign-in that uses your verified Atrial email address." };
+    if (!current.email_confirmed_at || !contact.directEmail || contact.directEmail !== current.email?.toLowerCase()) {
+      return { status: 409, error: "Use the Privy email code to verify the address on this Atrial account." };
     }
-    const result = await service.from("privy_accounts").insert({ user_id: current.id, privy_user_id: privyUserId });
-    if (!result.error) return success;
-    if (result.error.code !== "23505") return unavailable;
+    const inserted = await service.from("privy_accounts").insert({ user_id: current.id, privy_user_id: privyUserId });
+    if (!inserted.error) return success;
+    if (inserted.error.code !== "23505") return unavailable;
     const latest = await findAccount(service, privyUserId);
     if (latest.error) return unavailable;
     return latest.data?.user_id === current.id ? success : conflict;
   }
+  if (contact.directEmail) {
+    const claimed = await service.rpc("claim_privy_email", { email_address: contact.directEmail, privy_id: privyUserId });
+    if (claimed.error) return unavailable;
+    if (claimed.data) return startSession(service, supabase, claimed.data);
+  }
 
+  const accountEmail = contact.email ?? createHash("sha256").update(privyUserId).digest("hex").slice(0, 48) +
+    "@" + internalAccountDomain;
   const created = await service.auth.admin.createUser({
-    email: contact.email,
+    email: accountEmail,
     email_confirm: true,
     app_metadata: { atrial_privy_user_id: privyUserId },
     user_metadata: { display_name: contact.name, time_zone: input.timeZone },

@@ -23,7 +23,7 @@ function useAtrialWallet(linkedId: string) {
 export function PrivyWalletSettings({ linkedId }: { linkedId: string | null }) {
   if (linkedId) return <LinkedWalletSettings linkedId={linkedId} />;
   return <>
-    <p className="small muted">Link your Atrial email through Privy to add passwordless sign-in and a Solana wallet.</p>
+    <p className="small muted">Verify your Atrial email in Privy to link your sign-in and create a Solana wallet.</p>
     <PrivyLogin intent="link" />
   </>;
 }

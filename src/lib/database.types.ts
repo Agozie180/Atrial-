@@ -177,6 +177,7 @@ export type Database = {
       accept_caregiver_invite: Fn<{ invite_id: string }, string>;
       revoke_caregiver_invite: Fn<{ invite_id: string }>;
       remove_caregiver: Fn<{ profile_id: string; member_id: string }>;
+      claim_privy_email: Fn<{ email_address: string; privy_id: string }, string | null>;
       refresh_care_profile: Fn<{ profile_id: string; upcoming_days?: number }>;
       record_dose: Fn<{ dose_id: string; outcome: "taken" | "skipped" }>;
       allow_portfolio_lookup: Fn<Record<never, never>, boolean>;
