@@ -2,12 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  Bell, CalendarDays, ChevronDown, FlaskConical, HeartHandshake, LayoutDashboard, List, LogOut, Menu, Pill,
+  Bell, CalendarDays, ChevronDown, FlaskConical, HeartHandshake, LayoutDashboard, List, Menu, Pill,
   Settings2, Wallet, X,
 } from "lucide-react";
-import { signOut } from "@/lib/actions/auth";
 import { switchProfile } from "@/lib/actions/family";
 import type { CareProfile } from "@/lib/database.types";
 import { ActionForm } from "./action-form";
@@ -29,32 +28,14 @@ const account = [
   { href: "/settings", title: "Settings", icon: Settings2 },
 ];
 
-function SignOutButton() {
-  const [pending, startSignOut] = useTransition();
-  return <button type="button" className="icon-button sign-out" title="Sign out" aria-label="Sign out" disabled={pending}
-    onClick={() => startSignOut(async () => {
-      let endpoint: string | undefined;
-      try {
-        const registration = await navigator.serviceWorker?.getRegistration();
-        const subscription = await registration?.pushManager.getSubscription();
-        if (subscription) {
-          endpoint = subscription.endpoint;
-          await subscription.unsubscribe();
-        }
-      } catch {
-        // The account session can still be closed if the browser has disabled push.
-      }
-      await signOut(endpoint);
-    })}><LogOut size={19} /></button>;
-}
-
 type NavProfile = Pick<CareProfile, "id" | "kind" | "name">;
 
-export function AppNavigation({ active, profiles, personalName, unread }: {
+export function AppNavigation({ active, profiles, personalName, unread, signOutControl }: {
   active: NavProfile;
   profiles: NavProfile[];
   personalName: string;
   unread: number;
+  signOutControl: React.ReactNode;
 }) {
   const path = usePathname();
   const [menu, setMenu] = useState(false);
@@ -117,7 +98,7 @@ export function AppNavigation({ active, profiles, personalName, unread }: {
         <p>Account</p>{links(account)}
       </nav>
       <div className="sidebar-account">
-        <span className="avatar">{initials}</span><span className="account-name">{personalName}</span><SignOutButton />
+        <span className="avatar">{initials}</span><span className="account-name">{personalName}</span>{signOutControl}
       </div>
     </aside>
   </>;

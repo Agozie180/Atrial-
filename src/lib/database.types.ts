@@ -165,6 +165,7 @@ export type Database = {
       medical_tests: Table<MedicalTest>;
       health_records: Table<HealthRecord>;
       savings_goals: Table<Goal>;
+      privy_accounts: Table<{ user_id: string; privy_user_id: string }, { user_id: string; privy_user_id: string }, never>;
       notifications: Table<Notice, never, { read_at: string | null }>;
       push_subscriptions: Table<PushSubscription>;
     };

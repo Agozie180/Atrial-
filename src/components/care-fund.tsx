@@ -143,11 +143,16 @@ function Goals({ goals, portfolio, connected, pending }: { goals: Goal[]; portfo
   </section>;
 }
 
-export function CareFund({ goals, browseLinks }: { goals: Goal[]; browseLinks: WalletBrowseLink[] }) {
+export function CareFund({ goals, browseLinks, embeddedAddress }: {
+  goals: Goal[];
+  browseLinks: WalletBrowseLink[];
+  embeddedAddress?: string | null;
+}) {
   const registry = useSyncExternalStore(subscribeWallets, getBrowserWallets, getServerWallets);
   const wallets = registry.filter((wallet) => wallet.chains.includes(mainnetChain) && wallet.features[StandardConnect]);
   const [connection, setConnection] = useState<Connection | null>(null);
   const [selectedAddress, setSelectedAddress] = useState("");
+  const [selectedEmbedded, setSelectedEmbedded] = useState<string | null>(null);
   const [walletMessage, setWalletMessage] = useState("");
   const [busyWallet, setBusyWallet] = useState<string | null>(null);
   const [days, setDays] = useState<Duration>(30);
@@ -156,7 +161,8 @@ export function CareFund({ goals, browseLinks }: { goals: Goal[]; browseLinks: W
   const wallet = connection?.wallet;
   const accounts = wallet && registry.includes(wallet) ? connection.accounts : [];
   const account = accounts.find(({ address }) => address === selectedAddress) ?? accounts[0];
-  const address = account?.address;
+  const usesEmbedded = Boolean(embeddedAddress && selectedEmbedded === embeddedAddress);
+  const address = usesEmbedded ? embeddedAddress : account?.address;
   const requestKey = address ? [address, version].join(":") : "";
   const activeResult = result?.key === requestKey ? result : null;
   const portfolio = activeResult?.portfolio;
@@ -210,6 +216,7 @@ export function CareFund({ goals, browseLinks }: { goals: Goal[]; browseLinks: W
         return;
       }
       setConnection({ wallet: next, accounts });
+      setSelectedEmbedded(null);
       setSelectedAddress(accounts[0].address);
       setVersion((value) => value + 1);
     } catch {
@@ -222,6 +229,7 @@ export function CareFund({ goals, browseLinks }: { goals: Goal[]; browseLinks: W
   async function disconnect() {
     setConnection(null);
     setSelectedAddress("");
+    setSelectedEmbedded(null);
     setResult(null);
     if (!wallet) return;
     setBusyWallet(wallet.name);
@@ -242,21 +250,28 @@ export function CareFund({ goals, browseLinks }: { goals: Goal[]; browseLinks: W
         <div className="card-top"><IconTile icon={WalletIcon} /><div><h2>Solana wallet</h2>
           <p>Optional, read-only connection. Your wallet approves access to its public address.</p></div></div>
       </div>
-      {account && wallet ? <div className="wallet-identity">
-        <strong>{wallet.name}</strong><samp title={account.address}>{shortAddress(account.address)}</samp>
-        {accounts.length > 1 && <label className="field"><span className="sr-only">Wallet account</span>
+      {address ? <div className="wallet-identity">
+        <strong>{usesEmbedded ? "Atrial wallet" : wallet?.name}</strong><samp title={address}>{shortAddress(address)}</samp>
+        {!usesEmbedded && account && accounts.length > 1 && <label className="field"><span className="sr-only">Wallet account</span>
           <select value={account.address} onChange={(event) => { setSelectedAddress(event.currentTarget.value); setVersion((value) => value + 1); }}>
             {accounts.map((item) => <option key={item.address} value={item.address}>{item.label ?? shortAddress(item.address)}</option>)}
           </select></label>}
         <button type="button" className="button secondary small-button" disabled={pending}
           onClick={() => setVersion((value) => value + 1)}><RefreshCw size={15} /> Refresh balances</button>
         <button type="button" className="button secondary small-button" onClick={disconnect}>Disconnect</button>
-      </div> : wallets.length ? <div className="wallet-controls">
+      </div> : <>
+        {(embeddedAddress || wallets.length > 0) && <div className="wallet-controls">
+        {embeddedAddress && <button className="button primary wallet-option" type="button" disabled={busyWallet !== null}
+          onClick={() => { setSelectedEmbedded(embeddedAddress); setWalletMessage(""); setVersion((value) => value + 1); }}>
+          <WalletIcon size={17} /> Use Atrial wallet
+        </button>}
         {wallets.map((option, index) => <button key={option.name + index} type="button" className="button primary wallet-option"
           onClick={() => connect(option)} disabled={busyWallet !== null}>
           {busyWallet === option.name ? <LoaderCircle className="spin" size={17} /> : <WalletIcon size={17} />} Connect {option.name}
         </button>)}
-      </div> : <>
+        </div>}
+        {embeddedAddress === null && <p className="small muted"><Link className="text-link" href="/settings">Sign in to your Atrial wallet in Settings</Link></p>}
+        {!embeddedAddress && !wallets.length && <>
         {browseLinks.length > 0 && <div className="wallet-controls wallet-mobile-links">
           {browseLinks.map(({ name, href }) => <a key={name} className="button secondary small-button" href={href}>
             Open in {name} <ExternalLink size={14} />
@@ -265,6 +280,7 @@ export function CareFund({ goals, browseLinks }: { goals: Goal[]; browseLinks: W
         <p className="small muted">Connect from a wallet-enabled browser. Get <a className="text-link" href="https://phantom.com/download"
           target="_blank" rel="noreferrer">Phantom<ExternalLink size={12} /></a> or <a className="text-link" href="https://www.solflare.com/download/"
           target="_blank" rel="noreferrer">Solflare<ExternalLink size={12} /></a>.</p>
+        </>}
       </>}
       {walletMessage && <p role="status" className="form-message error-message">{walletMessage}</p>}
       {activeResult?.error && <p role="alert" className="form-message error-message">{activeResult.error}</p>}

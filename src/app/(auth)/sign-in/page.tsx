@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { AuthScreen } from "@/components/auth-screen";
 import { ActionForm } from "@/components/action-form";
 import { InputField } from "@/components/form-fields";
+import { PrivyAuthOption } from "@/components/privy-auth-option";
 import type { QueryPage } from "@/components/ui";
 import { signIn } from "@/lib/actions/auth";
 import { authLink, safeNext } from "@/lib/auth-paths";
@@ -24,6 +25,7 @@ export default async function SignIn({ searchParams }: QueryPage) {
       <InputField name="password" label="Password" type="password" autoComplete="current-password" maxLength={72} required />
       <Link className="text-link" href="/forgot-password">Forgot password?</Link>
     </ActionForm>
+    <PrivyAuthOption next={next} />
     <p className="auth-switch">New to Atrial? <Link href={authLink("/sign-up", next)}>Create an account</Link></p>
   </AuthScreen>;
 }

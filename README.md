@@ -4,6 +4,8 @@
 
 Atrial is a private healthcare organiser for daily medication, hospital visits, lab tests and family care. Care Fund is an optional workspace for healthcare savings goals and read-only Solana wallet estimates. Atrial was built for the [Solana Long Tail Consumer Apps with CoinGecko Data hackathon](https://superteam.fun/earn/listing/long-tail-consumer-apps-with-coingecko-data/).
 
+[Open the live Atrial app](https://atrial-6j5s.vercel.app/)
+
 ## What you can do
 
 | Workspace | Features |
@@ -15,7 +17,8 @@ Atrial is a private healthcare organiser for daily medication, hospital visits, 
 | **Health timeline** | Filter a chronological history of healthcare activity and add dated care notes, symptoms, diagnoses and procedures. |
 | **Family care** | Create separate dependant profiles. Invite a verified email to view or manage one profile, then revoke access from Family care. The invitation is a link the owner can copy and share. |
 | **Notifications** | Read reminders in the app, open the original dose, plan, visit or test, and enable Web Push on a supported device. |
-| **Care Fund** | Create and edit USD savings goals without connecting a wallet. Connect Phantom, Solflare or another Solana Wallet Standard wallet to see confirmed mainnet balances, CoinGecko prices, portfolio market charts and coverage for each goal. |
+| **Settings** | Manage your profile, link Privy, view your embedded Solana address and export its key through Privy’s wallet dialog. |
+| **Care Fund** | Create and edit USD savings goals without connecting a wallet. Use your embedded Atrial wallet or connect Phantom, Solflare or another Solana Wallet Standard wallet to see confirmed mainnet balances, CoinGecko prices, portfolio market charts and goal coverage. |
 
 ## Run locally
 
@@ -51,8 +54,10 @@ To apply new migrations to an existing local stack, run npx --yes supabase@2.122
 | --- | --- |
 | NEXT_PUBLIC_SUPABASE_URL | Project API URL. |
 | NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY | Public API key for user-scoped requests. |
-| SUPABASE_SERVICE_ROLE_KEY | Server-only key for the reminder scheduler and its push queue. |
+| SUPABASE_SERVICE_ROLE_KEY | Server-only key for the reminder scheduler, push queue and optional Privy-to-Supabase session exchange. |
 | NEXT_PUBLIC_SITE_URL | Canonical app origin used for authentication links and API origin validation. |
+| NEXT_PUBLIC_PRIVY_APP_ID | Public Privy App ID. Leave blank to use email and password alone. |
+| PRIVY_APP_SECRET | Server-only Privy app secret. A read-only app secret is sufficient. |
 | SOLANA_RPC_URL | Server-side Solana mainnet-beta RPC URL. Atrial defaults to the official public endpoint. Use a dedicated mainnet endpoint with enough capacity for your deployment. |
 | COINGECKO_API_TIER | demo or pro. Defaults to demo. |
 | COINGECKO_API_KEY | Server-side CoinGecko key. Pro requires a key. Demo can use the publicly accessible endpoint with lower limits. |
@@ -83,11 +88,24 @@ The 7-, 30- and 90-day charts value the wallet’s current quantities using Coin
 - On-chain reads use [Solana mainnet RPC](https://solana.com/docs/rpc).
 - Asset names and spot data use [CoinGecko markets](https://docs.coingecko.com/reference/coins-markets). Daily history uses the [CoinGecko market chart endpoint](https://docs.coingecko.com/reference/coins-id-market-chart).
 
+### Privy sign-in and wallet export
+
+1. Create an app in Privy and add the Atrial HTTPS origin to its allowed origins. Use a separate development app and allow `http://localhost:3000` for local testing. [Privy app setup](https://docs.privy.io/basics/get-started/dashboard/create-new-app)
+2. Enable email, Google and Apple in Privy’s Login Methods. Check Apple before publishing the option to your users. When using your own Apple credentials, configure the Service ID, Team ID, Key ID and signing key in Privy. [Privy login methods](https://docs.privy.io/basics/get-started/dashboard/configure-login-methods)
+3. Set `NEXT_PUBLIC_PRIVY_APP_ID` and `PRIVY_APP_SECRET` together in your deployment. Apply the Privy account migration before enabling the integration. Redeploy after setting the public App ID. [Privy app secrets](https://docs.privy.io/basics/get-started/dashboard/app-secrets)
+4. Sign in through Privy using an email code, Google or Apple. Privy provisions a Solana wallet during sign-in. Open **Settings → Atrial wallet** to check the address, or select **Use Atrial wallet** in Care Fund to load balances.
+
+Existing Atrial users sign in with their password first and then choose **Link Privy sign-in** in Settings. They use a Privy sign-in with an address that matches their verified Atrial email. Apple’s Hide My Email address is a different address and requires an account that uses that address.
+
+Atrial verifies Privy access tokens on the server against Privy’s signing keys and matches their subject to a Supabase Auth UUID. A confirmed Atrial session is required to link an existing account. An email match alone grants no access to that account. Supabase issues the application session and continues to enforce RLS on healthcare records. [Privy access tokens](https://docs.privy.io/authentication/user-authentication/access-tokens)
+
+**Settings → Atrial wallet → Advanced wallet options → Export private key** opens Privy’s user-owned Solana wallet export in an isolated dialog. The key stays inside Privy’s dialog. Only the signed-in owner can use the export flow. [Privy wallet export](https://docs.privy.io/wallets/wallets/export)
+
 ## Deploy
 
 1. Create a hosted Supabase project and apply the migrations in supabase/migrations. Use supabase link followed by supabase db push, or apply them in order through your migration pipeline.
 2. Set the Supabase Auth Site URL to your HTTPS origin and allow the application's /auth/confirm redirect path including its query string. Use the HTML in supabase/templates for the **Confirm signup** and **Reset password** emails. The templates expect the app's redirect URL with its next parameter. Configure your SMTP provider and test delivery for both flows. [Supabase Auth setup](https://supabase.com/docs/guides/auth/auth-email-templates)
-3. Deploy the Next.js app with the variables above. Point NEXT_PUBLIC_SITE_URL to the production HTTPS origin. The included vercel.json works on Vercel Hobby. A full Node.js web service also supports the app. [Next.js hosting](https://nextjs.org/docs/app/getting-started/deploying)
+3. Deploy the Next.js app with the variables above. Point NEXT_PUBLIC_SITE_URL to the production HTTPS origin. The included vercel.json works on Vercel Hobby. A full Node.js web service also supports the app. Complete the Privy setup above to enable passwordless sign-in and embedded wallets. [Next.js hosting](https://nextjs.org/docs/app/getting-started/deploying)
 4. Schedule the reminder worker using Supabase Cron or another HTTPS scheduler. Send `GET /api/cron/notifications` every minute with `Authorization: Bearer <CRON_SECRET>`.
 5. Use a production Solana mainnet endpoint and add a CoinGecko key with the right tier for your traffic. Set the VAPID keys and contact address. Enable push from Notifications in a supported HTTPS browser. On supported iOS versions, add Atrial to the Home Screen and launch it from there.
 6. Verify that the cron endpoint returns HTTP 200, a due reminder reaches the private inbox, and a subscribed device receives the generic alert. Monitor the worker response counts and upstream failures in your deployment logs.
@@ -120,7 +138,9 @@ npm run test:e2e
 npm run build
 ~~~
 
-The unit suite covers date and DST handling, validation, mint aggregation, valuations, chart ranges and goal coverage. The pgTAP suite exercises RLS, caregiver grants and revocation, follow-up ordering, dose history, and reminder deduplication, leasing and retry. Playwright starts a production build by default and can reuse a running local server outside CI. It uses local Supabase and Mailpit to test signup, recovery, scheduling, reminder links, timeline, caregiver access and responsive navigation. Its Wallet Standard fixture registers a public address and calls the real Solana RPC and CoinGecko endpoints for balance, valuation and chart assertions. Playwright uses a local service key to create and clean up temporary accounts.
+The unit suite covers date and DST handling, validation, mint aggregation, valuations, chart ranges, goal coverage and Privy token verification. The pgTAP suite exercises RLS, Privy account ownership, caregiver grants and revocation, follow-up ordering, dose history, and reminder deduplication, leasing and retry. Playwright starts a production build by default and can reuse a running local server outside CI. It uses local Supabase and Mailpit to test signup, recovery, scheduling, reminder links, timeline, caregiver access and responsive navigation. It verifies the Supabase session issued to a Privy-linked account. Its Wallet Standard fixture registers a public address and calls the real Solana RPC and CoinGecko endpoints for balance, valuation and chart assertions. Playwright uses a local service key to create and clean up temporary accounts.
+
+With a configured Privy development app, test an email-code sign-in and the enabled OAuth providers from the sign-in screen. Verify that the same linked identity returns to the same Atrial account, the Solana address appears in Settings, the export dialog opens, and Care Fund loads that address’s balances. [Privy test accounts](https://docs.privy.io/recipes/using-test-accounts)
 
 With Microsoft Edge and the configured VAPID pair, set `E2E_WEB_PUSH=1` in `.env.local` and run `npm run test:e2e -- -g "receives real Web Push"`. This test registers a browser subscription, runs the authenticated reminder worker, checks the actual notification payload and disables the subscription again.
 

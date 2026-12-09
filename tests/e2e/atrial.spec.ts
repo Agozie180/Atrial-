@@ -102,6 +102,39 @@ test("public entry points are responsive and private routes require authenticati
   });
   expect(denied.status()).toBe(401);
   expect((await page.request.get("/api/cron/notifications")).status()).toBe(401);
+  const wrongOrigin = await page.request.post("/api/auth/privy", {
+    headers: { Origin: "https://example.test" }, data: { intent: "sign-in" },
+  });
+  expect(wrongOrigin.status()).toBe(403);
+  const noPrivySession = await page.request.post("/api/auth/privy", {
+    headers: { Origin: baseURL! }, data: { intent: "sign-in" },
+  });
+  expect(noPrivySession.status()).toBe(401);
+});
+
+test("a Privy-provisioned account can establish a real Supabase session", async () => {
+  const client = admin();
+  const email = testEmail();
+  const privyId = "did:privy:" + randomUUID();
+  const created = await client.auth.admin.createUser({
+    email, email_confirm: true, app_metadata: { atrial_privy_user_id: privyId },
+    user_metadata: { display_name: "Privy test", time_zone: zone },
+  });
+  if (created.error) throw created.error;
+  const userId = created.data.user.id;
+  accountIds.add(userId);
+  const link = await client.auth.admin.generateLink({ type: "magiclink", email });
+  if (link.error) throw link.error;
+  expect(link.data.user.id).toBe(userId);
+  const browser = createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const session = await browser.auth.verifyOtp({ type: "email", token_hash: link.data.properties.hashed_token });
+  expect(session.error?.message).toBeUndefined();
+  expect(session.data.user?.id).toBe(userId);
+  expect((await browser.from("privy_accounts").select("privy_user_id").single()).data?.privy_user_id).toBe(privyId);
+  expect((await browser.from("care_profiles").select("owner_id, name, time_zone").single()).data)
+    .toEqual({ owner_id: userId, name: "Privy test", time_zone: zone });
 });
 
 test("signup verifies email and password recovery uses a real Supabase email", async ({ page }) => {
