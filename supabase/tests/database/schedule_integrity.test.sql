@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 set local timezone = 'UTC';
-select plan(31);
+select plan(35);
 
 insert into auth.users (id, email, email_confirmed_at) values
   ('00000000-0000-4000-9000-000000000001', 'atrial-integrity-owner@example.test', now());
@@ -11,6 +11,11 @@ insert into public.care_profiles (id, owner_id, kind, name, relationship) values
 
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-4000-9000-000000000001';
+select ok(private.valid_zone('Africa/Lagos') and private.valid_zone('America/New_York') and private.valid_zone('UTC'),
+  'named zones remain available to care writes');
+select is(private.valid_zone('Invalid/Example'), false, 'an unknown zone is rejected');
+select is(private.valid_zone(null), false, 'a null zone is rejected');
+select throws_ok($$ select * from private.time_zone_names $$, '42501', null, 'authenticated accounts cannot query the internal zone table');
 select lives_ok($$ insert into public.appointments (care_profile_id, purpose, hospital, scheduled_at, time_zone, reminder_minutes)
   values ('10000000-0000-4000-9000-000000000001', 'Original appointment', 'Clinic', now() + interval '2 hours', 'UTC', 1440) $$,
   'an appointment with an advance reminder can be scheduled');

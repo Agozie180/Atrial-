@@ -14,18 +14,16 @@ export default async function Invite({ params }: { params: Promise<{ id: string 
   const input = id.safeParse((await params).id);
   if (!input.success) notFound();
   const { supabase, user } = await requireSession("/invite/" + input.data);
-  const { data, error } = await supabase.from("caregiver_invites").select("id, recipient_email, permission").eq("id", input.data)
-    .is("accepted_at", null).is("revoked_at", null).gt("expires_at", new Date().toISOString()).maybeSingle();
+  const { data: permission, error } = await supabase.rpc("caregiver_invite_permission", { invite_id: input.data });
   if (error) throw new Error("Unable to load the caregiver invitation.");
   const needsEmail = !user.email_confirmed_at || !user.email || isInternalAccountEmail(user.email);
-  const available = data && !needsEmail && data.recipient_email === user.email?.toLowerCase();
-  return <AuthScreen title={available ? "Accept caregiver access." : "Invitation unavailable."}
-    description={available ?
-      (data.permission === "manage" ? "You’ve been invited to help manage this dependant’s healthcare." : "You’ve been invited to view this dependant’s healthcare.") :
-      needsEmail ? "Verify the invited email in Settings to accept caregiver access." :
-        "Sign in with the invited email and make sure your invitation is still valid."}>
-    {available && <ActionForm className="stack-form" action={acceptInvite} submit="Accept invitation">
-      <input type="hidden" name="invite_id" value={data.id} />
+  return <AuthScreen title={permission ? "Accept caregiver access." : "Invitation unavailable."}
+    description={permission ?
+      (permission === "manage" ? "You’ve been invited to help manage this dependant’s healthcare." : "You’ve been invited to view this dependant’s healthcare.") :
+      needsEmail ? "Verify your email in Settings, then reopen the invitation link." :
+        "This link may have expired, been used or been revoked. If it was addressed to an email, sign in with that address."}>
+    {permission && <ActionForm className="stack-form" action={acceptInvite} submit="Accept invitation">
+      <input type="hidden" name="invite_id" value={input.data} />
     </ActionForm>}
     <p className="auth-switch"><Link href={needsEmail ? "/settings" : "/family"}>{needsEmail ? "Verify email in Settings" : "Go to Family care"}</Link></p>
   </AuthScreen>;

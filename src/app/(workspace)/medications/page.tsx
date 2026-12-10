@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Archive, CalendarDays, Clock3, Pencil, Pill, Plus, Repeat } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { DoseRow } from "@/components/dose-row";
-import { TimeZoneField } from "@/components/form-fields";
+import { TimeZoneField } from "@/components/time-zone-field";
 import { MedicationForm } from "@/components/medication-form";
 import { EditorHeading, EmptyState, IconTile, PageHeading, Pagination, ReadOnlyNote, ReminderDetail, Success, ZoneLabel,
   pageNumber, pageSize, pagerRange, type QueryPage } from "@/components/ui";
@@ -80,7 +80,7 @@ export default async function Medications({ searchParams }: QueryPage) {
         href="/medications" back="Medications" />
       <div className="editor-panel">
         <MedicationForm medication={medication} profile={active.id} today={today.date}
-          timeZoneField={<TimeZoneField zone={medication?.time_zone ?? active.time_zone} />} />
+          timeZoneField={<TimeZoneField zone={medication?.time_zone ?? active.time_zone} hint="Dose and refill times use this time zone." />} />
         {medication && <div className="editor-footer"><ActionForm action={archiveMedication} confirm="Archive this medication? Future doses and reminders will stop.">
           <input type="hidden" name="id" value={medication.id} /><input type="hidden" name="profile_id" value={active.id} />
           <button className="button danger small-button" type="submit"><Archive size={16} />Archive medication</button>

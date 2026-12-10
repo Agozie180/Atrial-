@@ -8,6 +8,7 @@ import { supabaseConfig } from "@/lib/supabase/config";
 import { createServiceClient, createSupabase } from "@/lib/supabase/server";
 import { privyAppId } from "./config";
 import { privyContact, privyUser, verifyPrivyAccessToken } from "./identity";
+import { isWalletAddress } from "../portfolio";
 
 type ServiceClient = NonNullable<ReturnType<typeof createServiceClient>>;
 type Supabase = NonNullable<Awaited<ReturnType<typeof createSupabase>>>;
@@ -33,6 +34,21 @@ async function readPrivyUser(appId: string, appSecret: string, userId: string) {
   if (!response.ok) return null;
   const result = privyUser.safeParse(await response.json());
   return result.success && result.data.id === userId && !result.data.is_guest ? result.data : null;
+}
+
+export async function verifiedEmbeddedWallet(supabase: Supabase, userId: string) {
+  const appId = privyAppId();
+  const secret = process.env.PRIVY_APP_SECRET;
+  if (!appId || !secret) return null;
+  const link = await supabase.from("privy_accounts").select("privy_user_id").eq("user_id", userId).maybeSingle();
+  if (link.error) throw new Error("Privy link unavailable");
+  if (!link.data) return null;
+  const user = await readPrivyUser(appId, secret, link.data.privy_user_id);
+  if (!user) throw new Error("Privy identity unavailable");
+  const accounts = user.linked_accounts.filter((account) => account.type === "wallet" && account.chain_type === "solana" &&
+    account.connector_type === "embedded" && account.wallet_client_type === "privy" && (account.wallet_index ?? 0) === 0 &&
+    account.address && isWalletAddress(account.address));
+  return accounts.length === 1 ? accounts[0].address ?? null : null;
 }
 
 async function findAccount(service: ServiceClient, privyUserId: string) {
@@ -72,6 +88,10 @@ export async function exchangePrivySession(
   });
   const privyUserId = await verifyPrivyAccessToken(token, appId, jwks);
   if (!privyUserId) return invalidSession;
+  const subjectHash = createHash("sha256").update(privyUserId).digest("hex");
+  const allowance = await service.rpc("allow_privy_exchange", { identity_hash: subjectHash });
+  if (allowance.error) return unavailable;
+  if (!allowance.data) return { status: 429, error: "Too many sign-in attempts. Wait a minute and try again." };
   const linked = await findAccount(service, privyUserId);
   if (linked.error) return unavailable;
 
@@ -120,7 +140,7 @@ export async function exchangePrivySession(
     if (claimed.data) return startSession(service, supabase, claimed.data);
   }
 
-  const accountEmail = contact.email ?? createHash("sha256").update(privyUserId).digest("hex").slice(0, 48) +
+  const accountEmail = contact.email ?? subjectHash.slice(0, 48) +
     "@" + internalAccountDomain;
   const created = await service.auth.admin.createUser({
     email: accountEmail,

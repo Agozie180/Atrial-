@@ -5,11 +5,22 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { type ActionState, invalid } from "@/lib/action-state";
 import { appointmentSchema, fields, id, medicationSchema, recordSchema, testSchema } from "@/lib/validation";
-import { instantFromLocal } from "@/lib/schedule";
+import { canonicalTimeZone, instantFromLocal } from "@/lib/schedule";
 import { workspace } from "@/lib/session";
 
 const writeError = { error: "We couldn’t save this change. Check your access and try again." };
 const profileError = { error: "Switch to the profile for this form and try again." };
+
+type ScheduleFields = { date: string; time: string; time_zone: string };
+type OriginalSchedule = (ScheduleFields & { id: string }) | null;
+
+function changedInstant(input: ScheduleFields, entry: string | null, original: OriginalSchedule) {
+  // Leaving the scheduling fields out of a notes-only update preserves the exact instant,
+  // including the first occurrence of a repeated local hour and any saved seconds.
+  if (original && original.id === entry && input.date === original.date && input.time === original.time &&
+      input.time_zone === canonicalTimeZone(original.time_zone)) return null;
+  return instantFromLocal(input.date + "T" + input.time, input.time_zone);
+}
 
 async function editContext(form: FormData) {
   const context = await workspace();
@@ -62,12 +73,26 @@ export async function recordDose(_: ActionState, form: FormData): Promise<Action
   const input = z.object({ dose_id: id, outcome: z.enum(["taken", "skipped"]) }).safeParse(fields(form, ["dose_id", "outcome"]));
   if (!input.success) return invalid(input.error);
   const { error } = await ctx.supabase.rpc("record_dose", input.data);
+  if (error?.code === "22023") return { error: "Undo the previous dose log before correcting it." };
   if (error) return { error: "This dose is unavailable. Refresh the schedule and try again." };
   revalidatePath("/", "layout");
   return { message: input.data.outcome === "taken" ? "Dose marked taken." : "Dose marked skipped." };
 }
 
-export async function saveAppointment(_: ActionState, form: FormData): Promise<ActionState> {
+export async function undoDose(_: ActionState, form: FormData): Promise<ActionState> {
+  const ctx = await editContext(form);
+  if (!ctx) return profileError;
+  const input = z.object({ dose_id: id, expected_status: z.enum(["taken", "skipped"]),
+    expected_acted_at: z.iso.datetime({ offset: true }) })
+    .safeParse(fields(form, ["dose_id", "expected_status", "expected_acted_at"]));
+  if (!input.success) return invalid(input.error);
+  const { error } = await ctx.supabase.rpc("undo_dose", input.data);
+  if (error) return { error: "This dose log has changed or is unavailable. Refresh and try again." };
+  revalidatePath("/", "layout");
+  return { message: "Dose log undone." };
+}
+
+export async function saveAppointment(original: OriginalSchedule, _: ActionState, form: FormData): Promise<ActionState> {
   const input = appointmentSchema.safeParse(fields(form, ["purpose", "hospital", "doctor", "address", "notes", "date",
     "time", "time_zone", "reminder_minutes", "follow_up_to"]));
   if (!input.success) return invalid(input.error);
@@ -75,8 +100,9 @@ export async function saveAppointment(_: ActionState, form: FormData): Promise<A
   if (!entry.success) return writeError;
   const ctx = await editContext(form);
   if (!ctx) return profileError;
-  const { date, time, follow_up_to, ...visit } = input.data;
-  const data = { ...visit, scheduled_at: instantFromLocal(date + "T" + time, visit.time_zone) };
+  const { time_zone, follow_up_to, purpose, hospital, doctor, address, notes, reminder_minutes } = input.data;
+  const scheduled_at = changedInstant(input.data, entry.data, original);
+  const data = { purpose, hospital, doctor, address, notes, reminder_minutes, ...(scheduled_at && { time_zone, scheduled_at }) };
   const table = ctx.supabase.from("appointments");
   const query = entry.data
     ? table.update(data).eq("care_profile_id", ctx.active.id).eq("id", entry.data)
@@ -93,7 +119,7 @@ export async function saveAppointment(_: ActionState, form: FormData): Promise<A
     result.data.status !== "scheduled" || Date.parse(result.data.scheduled_at) < Date.now());
 }
 
-export async function saveTest(_: ActionState, form: FormData): Promise<ActionState> {
+export async function saveTest(original: OriginalSchedule, _: ActionState, form: FormData): Promise<ActionState> {
   const input = testSchema.safeParse(fields(form, ["name", "laboratory", "notes", "result_notes", "date",
     "time", "time_zone", "reminder_minutes"]));
   if (!input.success) return invalid(input.error);
@@ -101,8 +127,9 @@ export async function saveTest(_: ActionState, form: FormData): Promise<ActionSt
   if (!entry.success) return writeError;
   const ctx = await editContext(form);
   if (!ctx) return profileError;
-  const { date, time, result_notes, ...test } = input.data;
-  const data = { ...test, scheduled_at: instantFromLocal(date + "T" + time, test.time_zone) };
+  const { time_zone, name, laboratory, notes, reminder_minutes, result_notes } = input.data;
+  const scheduled_at = changedInstant(input.data, entry.data, original);
+  const data = { name, laboratory, notes, reminder_minutes, ...(scheduled_at && { time_zone, scheduled_at }) };
   const table = ctx.supabase.from("medical_tests");
   const query = entry.data
     ? table.update({ ...data, result_notes }).eq("care_profile_id", ctx.active.id).eq("id", entry.data)
@@ -128,15 +155,16 @@ export async function setVisitStatus(_: ActionState, form: FormData): Promise<Ac
     status !== "scheduled" || Date.parse(result.data.scheduled_at) < Date.now());
 }
 
-export async function saveRecord(_: ActionState, form: FormData): Promise<ActionState> {
+export async function saveRecord(original: OriginalSchedule, _: ActionState, form: FormData): Promise<ActionState> {
   const input = recordSchema.safeParse(fields(form, ["title", "notes", "category", "date", "time", "time_zone"]));
   if (!input.success) return invalid(input.error);
   const entry = entryId(form);
   if (!entry.success) return writeError;
   const ctx = await editContext(form);
   if (!ctx) return profileError;
-  const { date, time, ...record } = input.data;
-  const data = { ...record, happened_at: instantFromLocal(date + "T" + time, record.time_zone) };
+  const { time_zone, title, notes, category } = input.data;
+  const happened_at = changedInstant(input.data, entry.data, original);
+  const data = { title, notes, category, ...(happened_at && { time_zone, happened_at }) };
   const table = ctx.supabase.from("health_records");
   const query = entry.data
     ? table.update(data).eq("care_profile_id", ctx.active.id).eq("id", entry.data)

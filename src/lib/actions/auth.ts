@@ -1,10 +1,9 @@
 "use server";
 
 import { z } from "zod";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { activeProfileCookie, safeNext } from "@/lib/auth-paths";
-import { createSupabase } from "@/lib/supabase/server";
+import { safeNext } from "@/lib/auth-paths";
+import { clearSessionCookies, createSupabase } from "@/lib/supabase/server";
 import type { ActionState } from "@/lib/action-state";
 import { isPushEndpoint } from "@/lib/push-endpoint";
 
@@ -32,10 +31,6 @@ export async function signOut(endpoint?: string) {
     }
     await supabase.auth.signOut({ scope: "local" });
   }
-  const store = await cookies();
-  store.delete(activeProfileCookie);
-  for (const { name } of store.getAll()) {
-    if (/^sb-.*-auth-token(?:\.\d+)?$/.test(name)) store.delete(name);
-  }
+  await clearSessionCookies();
   redirect("/");
 }

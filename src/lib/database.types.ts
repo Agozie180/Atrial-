@@ -18,7 +18,7 @@ export type Permission = "view" | "manage";
 export type CaregiverInvite = {
   id: string;
   care_profile_id: string;
-  recipient_email: string;
+  recipient_email: string | null;
   permission: Permission;
   created_at: string;
   expires_at: string;
@@ -31,6 +31,7 @@ export type CaregiverAccess = {
   recipient_email: string;
   permission: Permission;
   granted_at: string;
+  invite_id: string | null;
 };
 
 type CareEntry = { id: string; care_profile_id: string; created_at: string; time_zone: string };
@@ -64,6 +65,14 @@ export type Dose = {
   status: "pending" | "taken" | "skipped" | "missed";
   acted_at: string | null;
   actor_id: string | null;
+};
+export type DoseStatusChange = {
+  id: number;
+  dose_id: string;
+  from_status: Dose["status"];
+  to_status: Dose["status"];
+  actor_id: string | null;
+  changed_at: string;
 };
 export type VisitStatus = "scheduled" | "completed" | "cancelled";
 type ScheduledEntry = CareEntry & {
@@ -150,6 +159,27 @@ export type PushDelivery = {
   auth_key: string;
   ttl: number;
 };
+export type EarnAsset = "SOL" | "USDC" | "USDT" | "JUP";
+export type EarnAction = "deposit" | "withdraw" | "redeem" | "send";
+export type EarnStatus = "prepared" | "pending" | "confirmed" | "failed" | "expired" | "cancelled";
+export type EarnFailure = "chain-rejected" | "blockhash-expired" | "wallet-cancelled" | "accounting-unavailable";
+export type EarnPreference = {
+  user_id: string; wallet: string; asset: Exclude<EarnAsset, "JUP">; goal_id: string | null;
+  opted_in_at: string; auto_since_slot: number | null;
+};
+export type EarnDeposit = {
+  user_id: string; wallet: string; asset: EarnAsset; signature: string; amount: string;
+  slot: number; block_time: string | null; detected_at: string;
+};
+export type EarnTransaction = {
+  id: string; user_id: string; wallet: string; asset: EarnAsset; action: EarnAction; status: EarnStatus;
+  protocol: "jupiter-lend" | null; amount: string; expected_assets: string; expected_shares: string;
+  destination: string; goal_id: string | null; deposit_signature: string | null; unsigned_transaction: string;
+  last_valid_height: number; min_sol_lamports: string; fee_lamports: string; signature: string | null;
+  wrapped_sol: boolean;
+  actual_assets: string | null; actual_shares: string | null; slot: number | null;
+  block_time: string | null; failure: EarnFailure | null; created_at: string; updated_at: string;
+};
 type DoseRelationship = [{
   foreignKeyName: "medication_doses_medication_id_fkey";
   columns: ["medication_id"];
@@ -182,6 +212,7 @@ export type Database = {
       caregiver_access: Table<CaregiverAccess, never, never>;
       medications: Table<Medication>;
       medication_doses: Table<Dose, never, never, DoseRelationship>;
+      dose_status_history: Table<DoseStatusChange, never, never>;
       appointments: Table<Appointment>;
       medical_tests: Table<MedicalTest>;
       health_records: Table<HealthRecord>;
@@ -189,19 +220,27 @@ export type Database = {
       privy_accounts: Table<{ user_id: string; privy_user_id: string }, { user_id: string; privy_user_id: string }, never>;
       notifications: Table<Notice, never, { read_at: string | null }>;
       push_subscriptions: Table<PushSubscription>;
+      earn_preferences: Table<EarnPreference>;
+      earn_deposits: Table<EarnDeposit>;
+      earn_transactions: Table<EarnTransaction>;
     };
     Views: {
       health_timeline: { Row: TimelineEvent; Relationships: [] };
     };
     Functions: {
-      invite_caregiver: Fn<{ profile_id: string; email: string; access_level: Permission }, string>;
+      invite_caregiver: Fn<{ profile_id: string; email: string | null; access_level: Permission }, string>;
+      caregiver_invite_permission: Fn<{ invite_id: string }, Permission | null>;
       accept_caregiver_invite: Fn<{ invite_id: string }, string>;
       revoke_caregiver_invite: Fn<{ invite_id: string }>;
       remove_caregiver: Fn<{ profile_id: string; member_id: string }>;
       claim_privy_email: Fn<{ email_address: string; privy_id: string }, string | null>;
       refresh_care_profile: Fn<{ profile_id: string; upcoming_days?: number }>;
       record_dose: Fn<{ dose_id: string; outcome: "taken" | "skipped" }>;
+      undo_dose: Fn<{ dose_id: string; expected_status: "taken" | "skipped"; expected_acted_at: string }>;
       allow_portfolio_lookup: Fn<Record<never, never>, boolean>;
+      allow_earn_request: Fn<{ request_bucket: "read" | "write" }, boolean>;
+      allow_privy_exchange: Fn<{ identity_hash: string }, boolean>;
+      export_my_atrial_data: Fn<Record<never, never>, unknown>;
       run_reminder_tick: Fn<Record<never, never>>;
       claim_push_deliveries: Fn<{ batch_size: number }, PushDelivery[]>;
       finish_push_delivery: Fn<{ delivery_id: string; lease: string; outcome: "sent" | "retry" | "expired" | "failed" }>;

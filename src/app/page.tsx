@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
-  ArrowDown, ArrowRight, ArrowUpRight, CalendarDays, FlaskConical, HeartHandshake, LockKeyhole,
+  ArrowRight, ArrowUpRight, CalendarDays, FlaskConical, HeartHandshake, LockKeyhole,
   Pill, Wallet,
 } from "lucide-react";
 import { Brand, IconTile } from "@/components/ui";
@@ -37,7 +37,7 @@ export default async function Home() {
           <p className="hero-description">Organise medications, appointments and medical tests, and plan for care expenses in one private workspace for you and your family.</p>
           <div className="hero-actions">
             <Link href="/sign-up" className="button primary">Create your account <ArrowRight size={18} /></Link>
-            <a href="#features" className="button secondary">Explore Atrial <ArrowDown size={17} /></a>
+            <Link href="/demo" className="button secondary">Try the judge demo <ArrowRight size={17} /></Link>
           </div>
         </div>
         <div className="hero-art">
@@ -45,7 +45,7 @@ export default async function Home() {
             sizes="(max-width: 760px) 93vw, (max-width: 1200px) 48vw, 590px" preload />
           <div className="hero-photo-note">
             <span className="photo-note-icon"><LockKeyhole size={19} /></span>
-            <span><strong>Your care stays private</strong><small>Share access with caregivers you choose.</small></span>
+            <span><strong>Choose who can see care</strong><small>Share a dependant profile with trusted caregivers.</small></span>
           </div>
         </div>
       </section>
@@ -76,7 +76,8 @@ export default async function Home() {
       </section>
     </main>
     <footer className="public-footer"><div className="public-container footer-inner">
-      <Brand /><p>Your health. Your schedule. Your peace of mind.</p><Link href="/sign-in">Sign in <ArrowUpRight size={15} /></Link>
+      <Brand /><nav aria-label="About Atrial" className="wallet-controls"><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link>
+        <Link href="/contact">Contact</Link><Link href="/demo">Judge demo</Link></nav><Link href="/sign-in">Sign in <ArrowUpRight size={15} /></Link>
     </div></footer>
   </div>;
 }

@@ -11,7 +11,8 @@ const exchange = z.object({
 });
 
 function json(status: number, error?: string) {
-  return Response.json(error ? { error } : { ok: true }, { status, headers: { "Cache-Control": "private, no-store" } });
+  return Response.json(error ? { error } : { ok: true }, { status,
+    headers: { "Cache-Control": "private, no-store", ...(status === 429 ? { "Retry-After": "60" } : {}) } });
 }
 
 export async function POST(request: Request) {

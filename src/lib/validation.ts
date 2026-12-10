@@ -6,7 +6,7 @@ export const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 export const timeZone = z.string().trim().transform((value, context) => {
   const zone = canonicalTimeZone(value);
   if (zone) return zone;
-  context.addIssue({ code: "custom", message: "Enter a valid IANA time zone." });
+  context.addIssue({ code: "custom", message: "Choose a time zone from the list." });
   return z.NEVER;
 });
 const required = (max: number, name: string) => z.string().trim().min(1, name + " is required.").max(max);

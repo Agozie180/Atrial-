@@ -35,7 +35,7 @@ async function solanaRpc(method: string, params: unknown[], lossless = false) {
   return rpcEnvelope.parse(lossless ? parse(await response.text()) : await response.json()).result;
 }
 
-async function walletBalances(address: string) {
+export async function walletBalances(address: string) {
   confirmedMainnet ??= solanaRpc("getGenesisHash", []).then((hash) => {
     if (hash !== mainnetGenesis) throw new Error("A Solana mainnet RPC endpoint is required");
   }).catch((error: unknown) => {
@@ -63,7 +63,7 @@ const marketItem = z.object({
   last_updated: z.iso.datetime({ offset: true }).nullable(),
 });
 
-async function spotQuotes() {
+export async function spotQuotes() {
   const ids = assets.map((asset) => asset.id).join(",");
   const path = "/coins/markets?vs_currency=usd&ids=" + encodeURIComponent(ids) + "&precision=full";
   const data = z.array(z.unknown()).parse(await coinGecko(path, 60));
@@ -102,7 +102,7 @@ export async function livePortfolio(address: string, days: Duration): Promise<Po
   const prices = new Map(samples.flatMap((result) => result.status === "fulfilled" ? [result.value] : []));
   const history = historyWindow(historicalValues(balances, prices), asOf, days);
   return {
-    ...valueHoldings(balances, market), history, asOf,
+    ...valueHoldings(balances, market, Date.parse(asOf)), history, asOf,
     historyStatus: history.length >= 2 ? "available" : "unavailable",
   };
 }

@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { usePrivy } from "@privy-io/react-auth";
-import { useCreateWallet, useExportWallet } from "@privy-io/react-auth/solana";
+import { useCreateWallet, useExportWallet, useSignTransaction, useWallets } from "@privy-io/react-auth/solana";
 import { KeyRound } from "lucide-react";
-import { isWalletAddress } from "@/lib/portfolio";
+import { isWalletAddress, mainnetChain } from "@/lib/portfolio";
+import type { EarnSnapshot } from "@/lib/earn";
 import { CareFund } from "./care-fund";
 import { PrivyLogin } from "./privy-login";
+import { ReceiveWallet } from "./receive-wallet";
+import { EarnPanel } from "./earn-panel";
 
 function useAtrialWallet(linkedId: string) {
   const { ready, authenticated, user } = usePrivy();
@@ -54,10 +57,7 @@ function LinkedWalletSettings({ linkedId }: { linkedId: string }) {
 
   return <>
     {address ? <>
-      <div className="wallet-address">
-        <p className="small muted">Solana address</p>
-        <samp className="small wrap-content">{address}</samp>
-      </div>
+      <ReceiveWallet key={address} address={address} trackIncoming />
       <Link className="text-link" href="/care-fund">View in Care Fund</Link>
       <details className="card-notes">
         <summary>Advanced wallet options</summary>
@@ -76,5 +76,19 @@ function LinkedWalletSettings({ linkedId }: { linkedId: string }) {
 
 export function PrivyCareFund({ linkedId, ...props }: React.ComponentProps<typeof CareFund> & { linkedId: string }) {
   const { address } = useAtrialWallet(linkedId);
-  return <CareFund {...props} embeddedAddress={address} />;
+  const [earn, setEarn] = useState<EarnSnapshot | null>(null);
+  const { signTransaction } = useSignTransaction();
+  const { wallets } = useWallets();
+  const sign = useCallback(async (wire: string) => {
+    const wallet = wallets.find((entry) => entry.address === address);
+    if (!wallet || !address) throw new Error("Embedded wallet unavailable");
+    const bytes = Uint8Array.from(atob(wire), (character) => character.charCodeAt(0));
+    const { signedTransaction } = await signTransaction({ wallet, transaction: bytes, chain: mainnetChain,
+      options: { uiOptions: { showWalletUIs: true } } });
+    return btoa(Array.from(signedTransaction, (byte) => String.fromCharCode(byte)).join(""));
+  }, [address, signTransaction, wallets]);
+  return <>
+    <CareFund {...props} embeddedAddress={address} earn={address ? earn : null} />
+    {address && <div className="section-gap"><EarnPanel key={address} goals={props.goals} sign={sign} onSnapshot={setEarn} /></div>}
+  </>;
 }

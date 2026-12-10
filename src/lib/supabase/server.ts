@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import type { Database } from "@/lib/database.types";
+import { activeProfileCookie } from "@/lib/auth-paths";
 import { supabaseConfig } from "./config";
 
 export async function createSupabase() {
@@ -31,4 +32,12 @@ export function createServiceClient() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!config || !key) return null;
   return createClient<Database>(config.url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+}
+
+export async function clearSessionCookies() {
+  const store = await cookies();
+  store.delete(activeProfileCookie);
+  for (const { name } of store.getAll()) {
+    if (/^sb-.*-auth-token(?:\.\d+)?$/.test(name)) store.delete(name);
+  }
 }

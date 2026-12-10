@@ -3,6 +3,7 @@ import { base58 } from "@scure/base";
 export const mainnetChain = "solana:mainnet";
 export const tokenProgram = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 export const maxHistoryDays = 90;
+const quoteMaxAgeMs = 15 * 60_000;
 
 export const assets = [
   { id: "solana", symbol: "SOL", name: "Solana", mint: "So11111111111111111111111111111111111111112", decimals: 9 },
@@ -36,11 +37,17 @@ export function isWalletAddress(value: string) {
   }
 }
 
-export function decimalAmount(raw: bigint, decimals: number) {
+export function decimalAmount(raw: bigint, decimals: number): string {
+  if (raw < 0n) return "-" + decimalAmount(-raw, decimals);
   if (decimals === 0) return raw.toString();
   const text = raw.toString().padStart(decimals + 1, "0");
   const fraction = text.slice(-decimals).replace(/0+$/, "");
   return text.slice(0, -decimals) + (fraction ? "." + fraction : "");
+}
+
+export function freshPrice(market: Market | null | undefined, now: number) {
+  const quotedAt = Date.parse(market?.updatedAt ?? "");
+  return quotedAt <= now + 60_000 && quotedAt >= now - quoteMaxAgeMs ? market?.price ?? null : null;
 }
 
 export function aggregateHoldings(lamports: bigint, accounts: { mint: string; amount: string; decimals: number }[]) {
@@ -63,10 +70,12 @@ export function aggregateHoldings(lamports: bigint, accounts: { mint: string; am
 export function valueHoldings(
   balances: { asset: Asset; amount: string }[],
   market: Map<string, Market>,
+  now?: number,
 ) {
   const holdings = balances.map(({ asset, amount }) => {
     const quote = market.get(asset.id) ?? null;
-    return { asset, amount, market: quote, valueUsd: quote?.price != null ? Number(amount) * quote.price : null };
+    const price = now === undefined ? quote?.price ?? null : freshPrice(quote, now);
+    return { asset, amount, market: quote, valueUsd: price === null ? null : Number(amount) * price };
   });
   const pricedSubtotalUsd = holdings.reduce((total, holding) => total + (holding.valueUsd ?? 0), 0);
   const estimatedUsd = holdings.every((holding) => holding.valueUsd !== null) ? pricedSubtotalUsd : null;

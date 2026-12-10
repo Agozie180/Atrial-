@@ -1,25 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { getWallets } from "@wallet-standard/app";
+import { useEffect, useState } from "react";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import { StandardConnect, StandardDisconnect, StandardEvents, type StandardConnectFeature,
   type StandardDisconnectFeature, type StandardEventsFeature } from "@wallet-standard/features";
 import { ArrowDownUp, ArrowRight, ExternalLink, Landmark, LoaderCircle, RefreshCw, Target, TrendingUp, Wallet as WalletIcon } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { GoalWithCare } from "@/lib/database.types";
-import { assets, estimatedMoney, goalCoverage, historicalGoalCoverage, historyWindow, isWalletAddress, mainnetChain, maxHistoryDays, money, percent, unitPrice,
+import type { EarnSnapshot } from "@/lib/earn";
+import { assets, estimatedMoney, goalCoverage, historicalGoalCoverage, historyWindow, mainnetChain, maxHistoryDays, money, percent, unitPrice,
   type Duration, type Holding, type Portfolio } from "@/lib/portfolio";
 import { formatDay, formatWhen } from "@/lib/schedule";
 import type { WalletBrowseLink } from "@/lib/wallet-links";
+import { solanaAccounts, useStandardWallets } from "@/lib/wallet-standard";
 import { EmptyState, IconTile } from "./ui";
+import { ReceiveWallet } from "./receive-wallet";
 
 type Connection = { wallet: Wallet; accounts: readonly WalletAccount[] };
 type Result = { key: string; portfolio?: Portfolio; error?: string };
-const emptyWallets: readonly Wallet[] = [];
-const getBrowserWallets = () => getWallets().get();
-const getServerWallets = () => emptyWallets;
 const compactUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact" });
 const scientificUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "scientific", maximumSignificantDigits: 2 });
 const quoteTime = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
@@ -33,17 +32,6 @@ function CoinGeckoCredit() {
   return <p className="attribution"><a href="https://www.coingecko.com/" target="_blank" rel="noreferrer">
     Data provided by CoinGecko <ExternalLink size={12} className="inline" />
   </a></p>;
-}
-
-function subscribeWallets(callback: () => void) {
-  const registry = getWallets();
-  const stopRegister = registry.on("register", callback);
-  const stopUnregister = registry.on("unregister", callback);
-  return () => { stopRegister(); stopUnregister(); };
-}
-
-function solanaAccounts(accounts: readonly WalletAccount[]) {
-  return accounts.filter((account) => account.chains.includes(mainnetChain) && isWalletAddress(account.address));
 }
 
 function shortAddress(address: string) {
@@ -82,7 +70,7 @@ function HistoricalChart({ portfolio, days, changeDays, pending }: {
       ? [point, { day: dayAfter, value: null }] : [point];
   }).map(({ day, value }) => ({ time: Date.parse(day + "T00:00:00Z"), value }));
   return <section className="panel chart-panel">
-    <div className="panel-heading">
+    <div className="panel-heading chart-heading">
       <div><h2>Portfolio market history</h2><p>Current holdings valued at CoinGecko’s daily USD prices.</p></div>
       <label className="field chart-range"><span className="sr-only">Chart range</span>
         <select value={days} onChange={(event) => changeDays(Number(event.currentTarget.value) as Duration)}>
@@ -123,12 +111,13 @@ function HistoricalChart({ portfolio, days, changeDays, pending }: {
   </section>;
 }
 
-function Goals({ goals, portfolio, days, connected, pending }: {
+function Goals({ goals, portfolio, days, connected, pending, earn }: {
   goals: GoalWithCare[];
   portfolio?: Portfolio;
   days: Duration;
   connected: boolean;
   pending: boolean;
+  earn?: EarnSnapshot | null;
 }) {
   const history = portfolio ? historyWindow(portfolio.history, portfolio.asOf, days) : [];
   const oldestPriceAt = portfolio?.oldestPriceAt;
@@ -146,6 +135,9 @@ function Goals({ goals, portfolio, days, connected, pending }: {
         const careTitle = goal.appointment?.purpose ?? goal.test?.name;
         const leftToSave = Math.max(0, goal.target_usd - goal.saved_usd);
         const historical = care ? historicalGoalCoverage(history, goal.target_usd) : null;
+        const allocated = earn?.positions.filter((position) => position.goalId === goal.id) ?? [];
+        const allocatedValue = allocated.every((position) => position.earningUsd !== null)
+          ? allocated.reduce((total, position) => total + (position.earningUsd ?? 0), 0) : null;
         return <article className="goal-card" key={goal.id}>
           <div className="card-top">
             <div><h3>{goal.name}</h3><p className="small muted">{money(goal.target_usd)} target
@@ -157,17 +149,24 @@ function Goals({ goals, portfolio, days, connected, pending }: {
           </p>}
           <progress className="goal-progress" max={goal.target_usd} value={Math.min(goal.target_usd, goal.saved_usd)}
             aria-label={goal.name + " savings progress"} />
-          <p className="small muted"><strong>{money(goal.saved_usd)} saved</strong> · {leftToSave > 0 ? money(leftToSave) + " left to save" : "Savings target reached"}</p>
+          <p className="small muted"><strong>{money(goal.saved_usd)} saved</strong>{" · "}{leftToSave > 0 ? money(leftToSave) + " left to save" : "Savings target reached"}</p>
+          {!!allocated.length && <div className="goal-wallet">
+            <p className="small"><strong>Allocated Earn coverage</strong></p>
+            <p className="small muted">{allocatedValue === null ? "Current pricing or position values are incomplete." :
+              `${estimatedMoney(allocatedValue)} in assigned earning positions · ${percent(allocatedValue / goal.target_usd * 100)} of target`}</p>
+            <p className="small muted">A position can be assigned to one goal. The estimate uses the position’s value before fees and liquidity limits.</p>
+          </div>}
           {connected && <div className="goal-wallet">
-            <p className="small"><strong>Wallet estimate</strong></p>
+            <p className="small"><strong>Wallet-only coverage</strong></p>
             {coverage ? <p className="small muted">{percentCovered} covered · {coverage.remaining === 0 ? "Target covered" :
-              (coverage.remaining < .01 ? "<$0.01" : money(coverage.remaining)) + " short of target"}</p> :
+              (coverage.remaining < .01 ? "<$0.01" : money(coverage.remaining)) + " wallet-only shortfall"}</p> :
               <p className="small muted">{pending ? "Getting the latest balance and prices…" :
-                portfolio ? "Coverage awaits a price for every supported holding." : "Wallet data is unavailable. Refresh balances to retry."}</p>}
+                portfolio ? "Coverage needs a recent price for each supported holding." : "Wallet data is unavailable. Refresh balances to retry."}</p>}
+            <p className="small muted">Compares the available wallet balance with the full target. Recorded savings and Earn positions are tracked separately.</p>
             {historical && <div className="goal-history">
               <p className="small"><strong>{historical.coveredDays} of {historical.pricedDays} priced days covered</strong></p>
               <p className="small muted">Current holdings at daily prices over the last {days} days.</p>
-              {historical.largestGap > 0 && <p className="small muted">Largest shortfall {historical.largestGap < .01 ? "<$0.01" : money(historical.largestGap)}</p>}
+              {historical.largestGap > 0 && <p className="small muted">Largest wallet-only shortfall {historical.largestGap < .01 ? "<$0.01" : money(historical.largestGap)}</p>}
             </div>}
           </div>}
         </article>;
@@ -179,12 +178,13 @@ function Goals({ goals, portfolio, days, connected, pending }: {
   </section>;
 }
 
-export function CareFund({ goals, browseLinks, embeddedAddress }: {
+export function CareFund({ goals, browseLinks, embeddedAddress, earn }: {
   goals: GoalWithCare[];
   browseLinks: WalletBrowseLink[];
   embeddedAddress?: string | null;
+  earn?: EarnSnapshot | null;
 }) {
-  const registry = useSyncExternalStore(subscribeWallets, getBrowserWallets, getServerWallets);
+  const registry = useStandardWallets();
   const wallets = registry.filter((wallet) => wallet.chains.includes(mainnetChain) && wallet.features[StandardConnect]);
   const [connection, setConnection] = useState<Connection | null>(null);
   const [selectedAddress, setSelectedAddress] = useState("");
@@ -281,7 +281,7 @@ export function CareFund({ goals, browseLinks, embeddedAddress }: {
   }
 
   return <div className="fund-grid">
-    <Goals goals={goals} portfolio={portfolio} days={days} pending={pending} connected={Boolean(address)} />
+    <Goals goals={goals} portfolio={portfolio} days={days} pending={pending} connected={Boolean(address)} earn={earn} />
     <div className="section-stack">
       <section className="panel wallet-panel">
         <div className="panel-heading">
@@ -297,24 +297,26 @@ export function CareFund({ goals, browseLinks, embeddedAddress }: {
           <button type="button" className="button secondary small-button" disabled={pending}
             onClick={() => setVersion((value) => value + 1)}><RefreshCw size={15} /> Refresh balances</button>
           <button type="button" className="button secondary small-button" onClick={disconnect}>Disconnect</button>
+          <ReceiveWallet key={address} address={address} trackIncoming={usesEmbedded} onRefresh={usesEmbedded ? () => setVersion((value) => value + 1) : undefined} />
         </div> : <>
           {(embeddedAddress || wallets.length > 0) && <div className="wallet-controls">
           {embeddedAddress && <button className="button secondary wallet-option" type="button" disabled={busyWallet !== null}
             onClick={() => { setSelectedEmbedded(embeddedAddress); setWalletMessage(""); setVersion((value) => value + 1); }}>
             <WalletIcon size={17} /> Use Atrial wallet
           </button>}
+          {embeddedAddress && <ReceiveWallet key={embeddedAddress} address={embeddedAddress} trackIncoming />}
           {wallets.map((option, index) => <button key={option.name + index} type="button" className="button secondary wallet-option"
             onClick={() => connect(option)} disabled={busyWallet !== null}>
             {busyWallet === option.name ? <LoaderCircle className="spin" size={17} /> : <WalletIcon size={17} />} Connect {option.name}
           </button>)}
           </div>}
           {embeddedAddress === null && <p className="small muted"><Link className="text-link" href="/settings">Sign in to your Atrial wallet in Settings</Link></p>}
-          {!embeddedAddress && !wallets.length && <>
           {browseLinks.length > 0 && <div className="wallet-controls wallet-mobile-links">
-            {browseLinks.map(({ name, href }) => <a key={name} className="button secondary small-button" href={href}>
+            {browseLinks.map(({ name, href }) => <a key={name} className="button secondary small-button" href={href} target="_blank" rel="noreferrer">
               Open in {name} <ExternalLink size={14} />
             </a>)}
           </div>}
+          {!wallets.length && <>
           <p className="small muted">Connect from a wallet-enabled browser. Get <a className="text-link" href="https://phantom.com/download"
             target="_blank" rel="noreferrer">Phantom<ExternalLink size={12} /></a> or <a className="text-link" href="https://www.solflare.com/download/"
             target="_blank" rel="noreferrer">Solflare<ExternalLink size={12} /></a>.</p>
@@ -329,7 +331,7 @@ export function CareFund({ goals, browseLinks, embeddedAddress }: {
         {pending ? <div className="empty-state" role="status"><LoaderCircle className="spin" size={23} />Loading confirmed balances and market data…</div> :
           portfolio ? <>
             <p className="portfolio-value">{portfolio.estimatedUsd == null ? "Price incomplete" : estimatedMoney(portfolio.estimatedUsd)}</p>
-            {portfolio.estimatedUsd == null && <p className="small muted">Priced subtotal {estimatedMoney(portfolio.pricedSubtotalUsd)}. Some market prices are unavailable.</p>}
+            {portfolio.estimatedUsd == null && <p className="small muted">Priced subtotal {estimatedMoney(portfolio.pricedSubtotalUsd)}. Some market prices are missing or out of date.</p>}
             <p className="small muted">Balances checked <time dateTime={portfolio.asOf}>{new Date(portfolio.asOf).toISOString().slice(11, 16)} UTC</time></p>
             {portfolio.holdings.length ? <ul className="holdings-list section-gap">{portfolio.holdings.map((holding) =>
               <HoldingRow key={holding.asset.id} holding={holding} />)}</ul> :
@@ -338,9 +340,9 @@ export function CareFund({ goals, browseLinks, embeddedAddress }: {
           </> : <EmptyState icon={ArrowDownUp} title="Balances unavailable" text="Refresh your balance to retry the Solana request." />}
         <details className="card-notes"><summary>Supported assets</summary>
           <p className="small muted">SOL includes both native and wrapped SOL. Supported SPL tokens are matched by mint.</p>
-          <ul>{assets.map((asset) => <li key={asset.id} className="small wrap-content">
+          <ul className="asset-mints">{assets.map((asset) => <li key={asset.id} className="small">
             <a className="text-link" href={"https://explorer.solana.com/address/" + asset.mint} target="_blank" rel="noreferrer">{asset.symbol} mint <ExternalLink size={12} /></a>
-            {" "}<span className="muted">{asset.mint}</span>
+            <samp className="muted wrap-content">{asset.mint}</samp>
           </li>)}</ul>
         </details>
       </section>}

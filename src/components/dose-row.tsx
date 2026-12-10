@@ -1,6 +1,6 @@
 import { Pill } from "lucide-react";
 import type { Dose } from "@/lib/database.types";
-import { recordDose } from "@/lib/actions/health";
+import { recordDose, undoDose } from "@/lib/actions/health";
 import { formatClock, formatWhen, localFields } from "@/lib/schedule";
 import { ActionForm } from "./action-form";
 import { IconTile, Status } from "./ui";
@@ -13,6 +13,7 @@ export function DoseRow({ dose, profile, manage, displayZone, heading: Heading =
   heading?: "h2" | "h3" | "h4";
 }) {
   const canRecord = manage && dose.local_date <= localFields(dose.time_zone).date;
+  const settled = dose.status === "taken" || dose.status === "skipped";
   const time = displayZone ? formatClock(localFields(displayZone, dose.scheduled_at).time) : formatWhen(dose.scheduled_at, dose.time_zone);
   return <li className="dose-row">
     <IconTile icon={Pill} />
@@ -23,13 +24,20 @@ export function DoseRow({ dose, profile, manage, displayZone, heading: Heading =
     </div>
     <div className="row-meta">
       <Status status={dose.status} />
-      {canRecord && <ActionForm action={recordDose}>
+      {canRecord && (!settled || dose.acted_at) && <ActionForm action={settled ? undoDose : recordDose}
+        pendingLabel={settled ? "Undoing dose log…" : "Saving dose…"}>
         <input name="profile_id" type="hidden" value={profile} />
         <input name="dose_id" type="hidden" value={dose.id} />
-        {dose.status !== "taken" && <button className="button secondary small-button" type="submit" name="outcome" value="taken"
-          aria-label={"Mark " + dose.name + " taken"}>Taken</button>}
-        {dose.status !== "skipped" && <button className="button secondary small-button" type="submit" name="outcome" value="skipped"
-          aria-label={"Skip " + dose.name + " dose"}>Skip</button>}
+        {settled ? <>
+          <input name="expected_status" type="hidden" value={dose.status} />
+          <input name="expected_acted_at" type="hidden" value={dose.acted_at ?? ""} />
+          <button className="button secondary small-button" type="submit" aria-label={"Undo " + dose.name + " dose log"}>Undo log</button>
+        </> : <>
+          <button className="button secondary small-button" type="submit" name="outcome" value="taken"
+            aria-label={"Mark " + dose.name + " taken"}>Taken</button>
+          <button className="button secondary small-button" type="submit" name="outcome" value="skipped"
+            aria-label={"Skip " + dose.name + " dose"}>Skip</button>
+        </>}
       </ActionForm>}
     </div>
   </li>;

@@ -5,7 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import { internalAccountDomain } from "../../src/lib/auth-paths";
 import type { Database } from "../../src/lib/database.types";
 import { dayBounds, formatDay, localFields } from "../../src/lib/schedule";
-import type { Portfolio } from "../../src/lib/portfolio";
+import { assets, type Portfolio } from "../../src/lib/portfolio";
 
 const testEmail = () => "atrial-" + randomUUID().slice(0, 12) + "@example.test";
 const zone = "Africa/Lagos";
@@ -157,6 +157,143 @@ test("a wallet-only account can access care and its internal address stays out o
   await expect(page).toHaveURL(/\/sign-in\?next=%2Fdashboard$/);
 });
 
+test.describe("worldwide time zones", () => {
+  test.use({ timezoneId: "Asia/Kathmandu" });
+
+  test("Settings finds Ebonyi, saves a foreign or device zone, and rejects unmatched searches on mobile", async ({ page }) => {
+    const account = await createAccount("Travelling patient");
+    await page.setViewportSize({ width: 320, height: 740 });
+    await signIn(page, account.email);
+    await page.goto("/settings");
+    const search = page.getByRole("searchbox", { name: "Find a time zone" });
+    const timeZone = page.getByRole("combobox", { name: "Time zone", exact: true });
+    const save = page.getByRole("button", { name: "Save profile" });
+    await expect(timeZone).toHaveValue("Africa/Lagos");
+    await search.fill("Ebonyi");
+    await expect(timeZone.getByRole("option", { name: "Nigeria · Lagos" })).toHaveCount(1);
+    await expect(timeZone).toHaveValue("Africa/Lagos");
+    await search.fill("unlisted location");
+    await expect(page.getByText("Try your country or a nearby city in the same time zone.")).toBeVisible();
+    await save.click();
+    expect(await timeZone.evaluate((element: HTMLSelectElement) => element.validity.valueMissing)).toBe(true);
+    await expect(page).toHaveURL(/\/settings$/);
+
+    await search.fill("London");
+    await timeZone.selectOption({ label: "United Kingdom · London" });
+    await save.click();
+    await expect(page.getByRole("status")).toContainText("Default time zone is United Kingdom · London.");
+    await page.reload();
+    await expect(timeZone).toHaveValue("Europe/London");
+
+    await page.getByRole("button", { name: "Use device time zone" }).click();
+    await expect(page.getByText("Selected Nepal · Kathmandu. Save the profile to apply it.")).toBeVisible();
+    await save.click();
+    await expect(page.getByRole("status").filter({ hasText: "Default time zone is Nepal · Kathmandu." })).toBeVisible();
+    await page.reload();
+    await expect(timeZone.locator("option:checked")).toHaveText("Nepal · Kathmandu");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  });
+
+  test("dependent defaults stay independent and changing one preserves saved appointment instants", async ({ page }) => {
+    const account = await createAccount("Family organiser");
+    await signIn(page, account.email);
+    await page.goto("/family?new=1");
+    const search = page.getByRole("searchbox", { name: "Find a time zone" });
+    const timeZone = page.getByRole("combobox", { name: "Time zone", exact: true });
+    await page.getByLabel("Name", { exact: true }).fill("Care profile abroad");
+    await page.getByLabel("Relationship").fill("Parent");
+    await search.fill("Kiritimati");
+    await timeZone.selectOption("Pacific/Kiritimati");
+    await page.getByRole("button", { name: "Add dependant" }).click();
+    await expect(page.getByRole("status")).toContainText("Dependant added.");
+    await page.getByRole("button", { name: "Open profile" }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+
+    for (const route of ["medications", "appointments", "tests", "timeline"]) {
+      await page.goto(`/${route}?new=1`);
+      await expect(timeZone).toHaveValue("Pacific/Kiritimati");
+    }
+    await page.goto("/appointments?new=1");
+    await page.getByLabel("Appointment purpose").fill("Time zone check-up");
+    await page.getByLabel("Hospital or clinic").fill("Example clinic");
+    const date = dayBounds("Pacific/Kiritimati", undefined, 10).date;
+    await page.getByLabel("Date", { exact: true }).fill(date);
+    await page.getByLabel("Time", { exact: true }).fill("09:15");
+    await page.getByRole("button", { name: "Schedule appointment" }).click();
+    const scheduledAt = new Date(`${date}T09:15:00+14:00`).toISOString();
+    const visit = page.locator("article").filter({ has: page.getByRole("heading", { name: "Time zone check-up" }) });
+    expect(new Date((await visit.locator("time").getAttribute("datetime"))!).toISOString()).toBe(scheduledAt);
+
+    await page.goto("/family");
+    await page.getByRole("link", { name: "Edit profile" }).click();
+    await expect(timeZone).toHaveValue("Pacific/Kiritimati");
+    await search.fill("Honolulu");
+    await timeZone.selectOption("Pacific/Honolulu");
+    await page.getByRole("button", { name: "Save profile" }).click();
+    await expect(page.getByRole("status")).toContainText("Profile updated.");
+    await page.goto("/appointments?new=1");
+    await expect(timeZone).toHaveValue("Pacific/Honolulu");
+    await page.goto("/appointments");
+    expect(new Date((await visit.locator("time").getAttribute("datetime"))!).toISOString()).toBe(scheduledAt);
+    await visit.getByRole("link", { name: "Edit" }).click();
+    await expect(timeZone).toHaveValue("Pacific/Kiritimati");
+    await expect(page.getByLabel("Date", { exact: true })).toHaveValue(date);
+    await expect(page.getByLabel("Time", { exact: true })).toHaveValue("09:15");
+    await page.goto("/settings");
+    await expect(timeZone).toHaveValue("Africa/Lagos");
+    await expect(page.getByRole("link", { name: "Family care", exact: true }).last()).toBeVisible();
+  });
+
+  test("notes-only edits preserve the original instant in a repeated local hour", async ({ page }) => {
+    const account = await createAccount("Repeated-hour test");
+    const client = admin();
+    const profile = await client.from("care_profiles").select("id").eq("owner_id", account.id).single();
+    if (profile.error) throw profile.error;
+    const instant = "2026-11-01T05:30:37Z";
+    const appointment = randomUUID();
+    const medicalTest = randomUUID();
+    const record = randomUUID();
+    const common = { care_profile_id: profile.data.id, time_zone: "America/New_York" };
+    const created = await Promise.all([
+      client.from("appointments").insert({ ...common, id: appointment, purpose: "Early visit", hospital: "Example clinic", scheduled_at: instant }),
+      client.from("medical_tests").insert({ ...common, id: medicalTest, name: "Early test", laboratory: "Example laboratory", scheduled_at: instant }),
+      client.from("health_records").insert({ ...common, id: record, title: "Early record", category: "note", notes: "Initial example note", happened_at: instant }),
+    ]);
+    for (const { error } of created) if (error) throw error;
+    await signIn(page, account.email);
+
+    for (const [route, id, label] of [
+      ["appointments", appointment, "Visit notes (optional)"],
+      ["tests", medicalTest, "Result notes (optional)"],
+      ["timeline", record, "Details"],
+    ]) {
+      await page.goto(`/${route}?edit=${id}`);
+      await expect(page.getByLabel("Time", { exact: true })).toHaveValue("01:30");
+      await page.getByRole("textbox", { name: label, exact: true }).fill("Updated example note", { timeout: 10_000 });
+      await page.getByRole("button", { name: "Save changes" }).click();
+      await expect(page).toHaveURL(/notice=saved/);
+    }
+
+    const saved = await Promise.all([
+      client.from("appointments").select("instant:scheduled_at").eq("id", appointment).single(),
+      client.from("medical_tests").select("instant:scheduled_at").eq("id", medicalTest).single(),
+      client.from("health_records").select("instant:happened_at").eq("id", record).single(),
+    ]);
+    for (const { error, data } of saved) {
+      if (error) throw error;
+      expect.soft(new Date(data.instant).toISOString()).toBe(new Date(instant).toISOString());
+    }
+
+    await page.goto(`/appointments?edit=${appointment}`);
+    await page.getByLabel("Time", { exact: true }).fill("02:30");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page).toHaveURL(/notice=saved/);
+    const changed = await client.from("appointments").select("scheduled_at").eq("id", appointment).single();
+    if (changed.error) throw changed.error;
+    expect(new Date(changed.data.scheduled_at).toISOString()).toBe("2026-11-01T07:30:00.000Z");
+  });
+});
+
 test("medications, visits, tests, reminders and health records persist across the workspace", async ({ page }, info) => {
   const account = await createAccount("Maya Okafor");
   await signIn(page, account.email);
@@ -173,6 +310,11 @@ test("medications, visits, tests, reminders and health records persist across th
   await expect(rows).toHaveCount(2);
   await rows.first().getByRole("button", { name: "Mark Morning vitamin taken" }).click();
   await expect(rows.first()).toContainText("Dose marked taken");
+  await expect(rows.first().getByRole("button", { name: "Skip Morning vitamin dose" })).toHaveCount(0);
+  await rows.first().getByRole("button", { name: "Undo Morning vitamin dose log" }).click();
+  await expect(rows.first()).toContainText("Dose log undone");
+  await rows.first().getByRole("button", { name: "Mark Morning vitamin taken" }).click();
+  await expect(rows.first().getByRole("button", { name: "Undo Morning vitamin dose log" })).toBeVisible();
   await rows.last().getByRole("button", { name: "Skip Morning vitamin dose" }).click();
   await expect(rows.last()).toContainText("Dose marked skipped");
   await page.getByRole("link", { name: "Dose history" }).click();
@@ -305,12 +447,24 @@ test("caregiver invitation, scoped viewing and revocation work through the brows
   await page.getByRole("button", { name: "Create invitation" }).click();
   const inviteField = page.getByLabel("Invitation link");
   await expect(inviteField).toBeVisible();
+  const revokedInvite = await inviteField.inputValue();
+  await page.getByRole("button", { name: "Revoke invitation" }).click();
+  await expect(page.getByText("Invitation revoked.", { exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByText("Manage caregiver access").click();
+  await expect(page.getByRole("list", { name: "Pending invitations" })).toHaveCount(0);
+  await page.getByLabel("Caregiver’s email").fill(viewer.email);
+  await page.getByRole("button", { name: "Create invitation" }).click();
+  await expect(inviteField).toBeVisible();
   const invite = await inviteField.inputValue();
+  expect(invite).not.toBe(revokedInvite);
 
   const peer = await browser.newContext({ baseURL, timezoneId: zone });
   try {
     const caregiver = await peer.newPage();
     await signIn(caregiver, viewer.email);
+    await caregiver.goto(revokedInvite);
+    await expect(caregiver.getByRole("heading", { name: "Invitation unavailable." })).toBeVisible();
     await caregiver.goto(invite);
     await expect(caregiver.getByText("Amina’s private note")).toHaveCount(0);
     await caregiver.getByRole("button", { name: "Accept invitation" }).click();
@@ -329,6 +483,176 @@ test("caregiver invitation, scoped viewing and revocation work through the brows
   } finally {
     await peer.close();
   }
+});
+
+test("an invited person can use their own email with a single-use Family care link", async ({ page, browser, baseURL }) => {
+  const owner = await createAccount("Example organiser");
+  await signIn(page, owner.email);
+  await page.goto("/family?new=1");
+  await page.getByLabel("Name", { exact: true }).fill("Demo dependant");
+  await page.getByLabel("Relationship").fill("Parent");
+  await page.getByRole("button", { name: "Add dependant" }).click();
+  await expect(page.getByRole("heading", { name: "Demo dependant" })).toBeVisible();
+  await page.getByText("Manage caregiver access").click();
+  await expect(page.getByLabel("Caregiver’s email (optional)")).toHaveValue("");
+  await page.getByRole("button", { name: "Create invitation" }).click();
+  await expect(page.getByText("Single-use shareable link", { exact: true })).toBeVisible();
+  const invite = new URL(await page.getByLabel("Invitation link").inputValue(), baseURL).pathname;
+
+  const guest = await browser.newContext({ baseURL, timezoneId: "Europe/London" });
+  try {
+    const recipient = await guest.newPage();
+    await recipient.goto(invite);
+    await expect(recipient).toHaveURL(new URL(`/sign-in?next=${encodeURIComponent(invite)}`, baseURL).href);
+    const first = await createAccount("First invited guest");
+    await signIn(recipient, first.email);
+    await recipient.goto("/family");
+    await expect(recipient.getByRole("heading", { name: "Demo dependant" })).toHaveCount(0);
+    await recipient.goto(invite);
+    await expect(recipient.getByRole("heading", { name: "Accept caregiver access." })).toBeVisible();
+    await expect(recipient.getByText("Demo dependant", { exact: true })).toHaveCount(0);
+    await recipient.getByRole("button", { name: "Accept invitation" }).click();
+    await expect(recipient.getByRole("heading", { name: "Demo dependant" })).toBeVisible();
+    await expect(recipient.getByText("Can view care", { exact: true })).toBeVisible();
+
+    await page.reload();
+    await page.getByText("Manage caregiver access").click();
+    await expect(page.getByRole("list", { name: "Caregivers", exact: true })).toContainText(first.email);
+    await expect(page.getByRole("list", { name: "Pending invitations" })).toHaveCount(0);
+
+    await guest.clearCookies();
+    const second = await createAccount("Second invited guest");
+    await signIn(recipient, second.email);
+    await recipient.goto(invite);
+    await expect(recipient.getByRole("heading", { name: "Invitation unavailable." })).toBeVisible();
+    await expect(recipient.getByRole("button", { name: "Accept invitation" })).toHaveCount(0);
+  } finally {
+    await guest.close();
+  }
+});
+
+test("Receive shows full address, reports clipboard results and checks confirmed balances at narrow widths", async ({ page, context, baseURL }, info) => {
+  const user = await createAccount("Receive test account");
+  const address = "Vote111111111111111111111111111111111111111";
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL });
+  await page.addInitScript((address) => {
+    const account = { address, publicKey: new Uint8Array(32), chains: ["solana:mainnet"], features: [] };
+    window.addEventListener("wallet-standard:app-ready", (event) => {
+      (event as CustomEvent<{ register: (wallet: object) => void }>).detail.register({ version: "1.0.0", name: "Test wallet",
+        icon: "data:image/png;base64,AA==", chains: ["solana:mainnet"], accounts: [account], features: {
+          "standard:connect": { version: "1.0.0", connect: async () => ({ accounts: [account] }) },
+        } });
+    });
+  }, address);
+  let increased = false;
+  await page.route("**/api/care-fund/portfolio", async (route) => {
+    const now = new Date().toISOString();
+    if (route.request().postDataJSON().days) await route.fulfill({ json: { holdings: [], estimatedUsd: 0,
+      pricedSubtotalUsd: 0, oldestPriceAt: null, asOf: now, history: [], historyStatus: "empty" } satisfies Portfolio });
+    else await route.fulfill({ json: { holdings: increased ? [{ asset: assets[1], amount: "2" }] : [], asOf: now } });
+  });
+  await signIn(page, user.email);
+  await page.goto("/care-fund?new=1");
+  await page.getByLabel("Goal name").fill("Sample medical goal");
+  await page.getByLabel("Target amount (USD)").fill("100");
+  await page.getByLabel("Amount saved (USD)").fill("25");
+  await page.getByRole("button", { name: "Create goal" }).click();
+  await page.getByRole("button", { name: "Connect Test wallet" }).click();
+  await expect(page.getByText("$75.00 left to save", { exact: false })).toBeVisible();
+  await expect(page.getByText("$100.00 wallet-only shortfall", { exact: false })).toBeVisible();
+  await page.getByText("Supported assets", { exact: true }).click();
+  const range = page.getByRole("combobox", { name: "Chart range" });
+  await expect(range).toHaveValue("30");
+  await expect(range.getByRole("option", { name: "30 days" })).toHaveCount(1);
+  for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 926 }, { width: 1280, height: 900 }]) {
+    await page.setViewportSize(viewport);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    const mint = page.getByText(assets[1].mint, { exact: true });
+    await expect(mint).toBeVisible();
+    expect(await mint.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect((await range.boundingBox())?.width).toBeGreaterThanOrEqual(110);
+    await page.getByRole("button", { name: "Receive", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Receive on Solana" });
+    await expect(dialog.getByText(address, { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("img", { name: /QR code/ })).toBeVisible();
+    await expect(dialog.getByText("Solana mainnet only")).toBeVisible();
+    await dialog.screenshot({ path: info.outputPath(`receive-${viewport.width}.png`) });
+    await page.keyboard.press("Escape");
+    await expect(dialog).not.toBeVisible();
+  }
+  await page.getByRole("button", { name: "Receive", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Receive on Solana" });
+  await dialog.getByRole("button", { name: "Copy address" }).click();
+  await expect(dialog.getByText("Address copied.")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address);
+  await page.evaluate(() => { Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => { throw new Error("denied"); } } }); });
+  await dialog.getByRole("button", { name: "Copy address" }).click();
+  await expect(dialog.getByText(/Copy failed/)).toBeVisible();
+  await expect(dialog.getByText("Confirmed balances checked.")).toBeVisible();
+  increased = true;
+  await dialog.getByRole("button", { name: "Refresh confirmed balances" }).click();
+  await expect(dialog.getByText("Confirmed balance increased for USDC.")).toBeVisible();
+});
+
+test("judges can opt in, approve simulated Earn, partially redeem and see a simulated failure without signing in", async ({ page }) => {
+  const financialRequests: string[] = [];
+  page.on("request", (request) => {
+    const url = request.url();
+    if (/api\/care-fund|api\.jup\.ag|solana\.com|privy\.io/.test(url)) financialRequests.push(url);
+  });
+  await page.setViewportSize({ width: 360, height: 850 });
+  await page.goto("/");
+  await page.getByRole("link", { name: "Try the judge demo" }).click();
+  await expect(page.getByRole("heading", { name: "Atrial judge demo" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Family care" })).toBeVisible();
+  const earn = page.getByRole("region", { name: "Simulated Care Fund Earn" });
+  const status = earn.getByLabel("Earn transaction status");
+  await earn.getByRole("button", { name: "Opt in to USDC Earn" }).click();
+  await earn.getByRole("button", { name: "Add USDC" }).click();
+  await earn.getByLabel("Amount (USDC)").fill("5");
+  await earn.getByRole("button", { name: "Review transaction" }).click();
+  await expect(status.getByRole("status")).toHaveText("Simulated · prepared");
+  await earn.getByRole("button", { name: "Approve simulation" }).click();
+  await expect(status.getByRole("status")).toHaveText("Simulated · pending");
+  await expect(status.getByRole("status")).toHaveText("Simulated · confirmed");
+  await expect(earn.getByText("15 USDC · $15.00 estimate")).toBeVisible();
+  await earn.getByRole("button", { name: "Withdraw USDC" }).click();
+  await earn.getByLabel("Amount (USDC)").fill("2");
+  await earn.getByRole("button", { name: "Review transaction" }).click();
+  await earn.getByRole("button", { name: "Approve simulation" }).click();
+  await expect(earn.getByText("13 USDC · $13.00 estimate")).toBeVisible();
+  await page.getByLabel("Simulate a failed transaction on the next approval").check();
+  await earn.getByRole("button", { name: "Withdraw USDC" }).click();
+  await earn.getByLabel("Amount (USDC)").fill("1");
+  await earn.getByRole("button", { name: "Review transaction" }).click();
+  await earn.getByRole("button", { name: "Approve simulation" }).click();
+  await expect(status.getByRole("status")).toHaveText("Simulated · failed");
+  await expect(earn.getByText("13 USDC · $13.00 estimate")).toBeVisible();
+  await expect(earn.getByRole("link", { name: /Solana Explorer/ })).toHaveCount(0);
+  expect(financialRequests).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test("Settings exports only the signed-in account and deletes a disposable Atrial account", async ({ page }) => {
+  const user = await createAccount("Data control test account");
+  await signIn(page, user.email);
+  await page.goto("/settings");
+  const exportLink = page.getByRole("link", { name: "Export my data" });
+  const response = await page.request.get((await exportLink.getAttribute("href"))!);
+  expect(response.ok()).toBe(true);
+  expect(response.headers()["content-disposition"]).toContain("attachment");
+  const data = await response.json();
+  expect(data.account.email).toBe(user.email);
+  expect(data.profiles).toHaveLength(1);
+  expect(data.profiles[0].name).toBe("Data control test account");
+  await page.getByText("Delete my account", { exact: true }).click();
+  await page.getByLabel("I have checked access to any wallet funds.").check();
+  await page.getByLabel("Type DELETE to confirm").fill("DELETE");
+  await page.getByRole("button", { name: "Permanently delete account" }).click();
+  await expect(page.getByText("Your Atrial account was deleted.")).toBeVisible();
+  expect((await admin().auth.admin.getUserById(user.id)).data.user).toBeNull();
+  await page.goto("/settings");
+  await expect(page).toHaveURL(/\/sign-in/);
 });
 
 test("Care Fund saves progress and shows it on the dashboard without a wallet connection", async ({ page }) => {

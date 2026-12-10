@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, ClipboardList, Pencil, Plus, Trash2 } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
-import { Field, InputField, TextField, TimeZoneField } from "@/components/form-fields";
+import { Field, InputField, TextField } from "@/components/form-fields";
+import { TimeZoneField } from "@/components/time-zone-field";
 import {
   ActivityRow, EditorHeading, EmptyState, PageHeading, Pagination, ReadOnlyNote, Success,
   pageNumber, pageSize, pagerRange, type QueryPage,
@@ -43,11 +44,12 @@ export default async function Timeline({ searchParams }: QueryPage) {
     const record = existing?.data;
     const zone = record?.time_zone ?? active.time_zone;
     const when = localFields(zone, record?.happened_at);
+    const action = saveRecord.bind(null, record ? { id: record.id, time_zone: zone, ...when } : null);
     return <>
       <EditorHeading title={record ? "Edit health record" : "Add health record"} description={"Record an event or care note for " + active.name + "."}
         href="/timeline" back="Health timeline" />
       <div className="editor-panel">
-        <ActionForm className="stack-form" action={saveRecord} submit={record ? "Save changes" : "Add health record"}>
+        <ActionForm className="stack-form" action={action} submit={record ? "Save changes" : "Add health record"}>
           <input name="profile_id" type="hidden" value={active.id} />
           {record && <input name="id" type="hidden" value={record.id} />}
           <InputField label="Title" name="title" maxLength={120} required defaultValue={record?.title} />

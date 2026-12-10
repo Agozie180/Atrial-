@@ -6,12 +6,13 @@ import { emptyAction, type ActionState } from "@/lib/action-state";
 
 type Action = (previous: ActionState, form: FormData) => Promise<ActionState>;
 
-export function ActionForm({ action, children, submit, className, confirm }: {
+export function ActionForm({ action, children, submit, className, confirm, pendingLabel }: {
   action: Action;
   children: ReactNode;
   submit?: string;
   className?: string;
   confirm?: string;
+  pendingLabel?: string;
 }) {
   const [state, dispatch, pending] = useActionState(action, emptyAction);
   function submitForm(event: FormEvent<HTMLFormElement>) {
@@ -29,6 +30,7 @@ export function ActionForm({ action, children, submit, className, confirm }: {
           {submit}
         </button>}
       </fieldset>
+      {pending && pendingLabel && <p className="small muted" role="status">{pendingLabel}</p>}
       {state.error && <p className="form-message error-message" role="alert"><AlertCircle size={17} />{state.error}</p>}
       {state.message && <p className="form-message success-message" role="status"><CheckCircle2 size={17} />{state.message}</p>}
     </form>

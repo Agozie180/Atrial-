@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { livePortfolio } from "@/lib/care-fund-server";
+import { livePortfolio, walletBalances } from "@/lib/care-fund-server";
 import { isWalletAddress } from "@/lib/portfolio";
 import { session } from "@/lib/session";
 
@@ -12,12 +12,13 @@ function json(body: object, status = 200, extraHeaders?: Record<string, string>)
 
 const requestBody = z.object({
   address: z.string().refine(isWalletAddress),
-  days: z.union([z.literal(7), z.literal(30), z.literal(90)]),
+  days: z.union([z.literal(7), z.literal(30), z.literal(90)]).optional(),
 });
 
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
-  const configuredOrigin = process.env.NEXT_PUBLIC_SITE_URL ? new URL(process.env.NEXT_PUBLIC_SITE_URL).origin : null;
+  const site = process.env.NEXT_PUBLIC_SITE_URL;
+  const configuredOrigin = site && URL.canParse(site) ? new URL(site).origin : null;
   if (origin !== new URL(request.url).origin && origin !== configuredOrigin) return json({ error: "Invalid request origin." }, 403);
   if (!origin || !request.headers.get("content-type")?.startsWith("application/json")) return json({ error: "Invalid request." }, 400);
   const ctx = await session();
@@ -28,7 +29,9 @@ export async function POST(request: Request) {
   if (allowed.error) return json({ error: "Care Fund is temporarily unavailable." }, 503);
   if (!allowed.data) return json({ error: "Please wait before refreshing your wallet again." }, 429, { "Retry-After": "60" });
   try {
-    return json(await livePortfolio(body.data.address, body.data.days));
+    return json(body.data.days ? await livePortfolio(body.data.address, body.data.days) : {
+      holdings: await walletBalances(body.data.address), asOf: new Date().toISOString(),
+    });
   } catch {
     return json({ error: "Couldn’t read confirmed Solana balances. Try again in a moment." }, 503);
   }

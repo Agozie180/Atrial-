@@ -35,21 +35,22 @@ function Sharing({ profile, members, invites, zone }: { profile: string; members
       </ul>}
       {invites.length > 0 && <ul className="section-stack" aria-label="Pending invitations">
         {invites.map((invite) => <li key={invite.id} className="list-card">
-          <strong className="wrap-content">{invite.recipient_email}</strong>
+          <strong className="wrap-content">{invite.recipient_email ?? "Single-use shareable link"}</strong>
           <p className="small muted">{accessLabel(invite.permission)} · expires {formatWhen(invite.expires_at, zone)}</p>
           <CopyInvite invite={invite.id} />
-          <div className="card-actions"><ActionForm action={revokeInvite} confirm="Revoke this unaccepted invitation?">
+          <div className="card-actions"><ActionForm action={revokeInvite} pendingLabel="Revoking invitation…">
             <input type="hidden" name="invite_id" value={invite.id} />
             <button type="submit" className="button danger small-button">Revoke invitation</button>
           </ActionForm></div>
         </li>)}
       </ul>}
-      <ActionForm className="stack-form" action={inviteCaregiver} submit="Create invitation">
+      <ActionForm className="stack-form" action={inviteCaregiver} submit="Create invitation link">
         <input type="hidden" name="profile_id" value={profile} />
-        <InputField name="email" label="Caregiver’s email" type="email" autoComplete="off" maxLength={254} required />
+        <p className="small muted">Share a single-use link for this dependant. The first person with the link who signs in with a verified email can claim it.</p>
+        <InputField name="email" label="Caregiver’s email (optional)" type="email" autoComplete="off" maxLength={254} />
+        <p className="small muted">Enter an email only if you want to restrict who can accept.</p>
         <Field label="Access level"><select name="access_level"><option value="view">Can view care</option>
           <option value="manage">Can manage care</option></select></Field>
-        <p className="small muted">Copy the invitation link and share it with the caregiver. Only the verified email above can accept it.</p>
       </ActionForm>
     </div>
   </details>;
@@ -82,7 +83,8 @@ export default async function Family({ searchParams }: QueryPage) {
   return <>
     <PageHeading title="Family care" description="Keep care organised for each person and choose who can help." action={add} />
     <Success>{query.notice === "added" ? "Dependant added." : query.notice === "saved" ? "Profile updated." :
-      query.notice === "accepted" ? "Invitation accepted. You can now open the shared profile." : query.notice === "revoked" ? "Caregiver access removed." : null}</Success>
+      query.notice === "accepted" ? "Invitation accepted. You can now open the shared profile." : query.notice === "revoked" ? "Caregiver access removed." :
+        query.notice === "invitation-revoked" ? "Invitation revoked." : null}</Success>
     <div className="family-grid">
       <section className="section-stack">
         <h2 className="subheading">Profiles you manage</h2>
@@ -131,7 +133,7 @@ export default async function Family({ searchParams }: QueryPage) {
           </ActionForm></div>
         </article>)}
         {!shared.length && !incoming.length && <div className="panel"><EmptyState icon={HeartHandshake} title="No shared profiles"
-          text="Invitations sent to your verified email will appear here." /></div>}
+          text="Open a shareable invitation link to accept it. Invitations addressed to your verified email also appear here." /></div>}
       </section>
     </div>
   </>;

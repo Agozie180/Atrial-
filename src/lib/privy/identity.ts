@@ -35,6 +35,8 @@ const linkedAccount = z.object({
   subject: z.string().nullish(),
   chain_type: z.string().nullish(),
   connector_type: z.string().nullish(),
+  wallet_client_type: z.string().nullish(),
+  wallet_index: z.number().int().nullish(),
   verified_at: z.number().nullish(),
   first_verified_at: z.number().nullish(),
   latest_verified_at: z.number().nullish(),

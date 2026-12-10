@@ -100,7 +100,7 @@ export default async function Dashboard() {
           <ul className="upcoming-list">{goals.data.map((goal) => <li key={goal.id}>
             <Link href={"/care-fund?edit=" + goal.id}><IconTile icon={Target} />
               <div className="row-copy"><h3 className="wrap-content">{goal.name}</h3>
-                <p className="small muted">{money(goal.saved_usd)} saved of {money(goal.target_usd)}</p>
+                <p className="small muted">{`${money(goal.saved_usd)} saved of ${money(goal.target_usd)}`}</p>
               </div>
             </Link>
           </li>)}</ul> : <EmptyState icon={Target} title="Plan for upcoming care" text="Set a savings goal and track what you’ve put aside."

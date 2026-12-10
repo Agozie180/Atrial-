@@ -8,7 +8,8 @@ import { formatWhen, localFields } from "@/lib/schedule";
 import { workspace } from "@/lib/session";
 import { id } from "@/lib/validation";
 import { ActionForm } from "./action-form";
-import { InputField, ReminderField, TextField, TimeZoneField } from "./form-fields";
+import { InputField, ReminderField, TextField } from "./form-fields";
+import { TimeZoneField } from "./time-zone-field";
 import {
   EditorHeading, EmptyState, IconTile, PageHeading, Pagination, ReadOnlyNote, ReminderDetail, Status, Success, ZoneLabel,
   pageNumber, pageSize, pagerRange, type QueryPage,
@@ -28,7 +29,8 @@ function VisitForm({ appointment, test, isAppointment, profile, zone, followUp, 
   const nextHour = new Date(Math.max(Date.parse(now), followUp ? Date.parse(followUp.scheduled_at) : 0) + 60 * 60 * 1000);
   nextHour.setUTCSeconds(0, 0);
   const local = localFields(timeZone, entry?.scheduled_at ?? nextHour.toISOString());
-  const action = isAppointment ? saveAppointment : saveTest;
+  const save = isAppointment ? saveAppointment : saveTest;
+  const action = save.bind(null, entry ? { id: entry.id, time_zone: timeZone, ...local } : null);
   const label = entry ? "Save changes" : isAppointment ? "Schedule appointment" : "Schedule medical test";
   return <ActionForm action={action} className="stack-form" submit={label}>
     <input type="hidden" name="profile_id" value={profile} />
@@ -49,7 +51,7 @@ function VisitForm({ appointment, test, isAppointment, profile, zone, followUp, 
     <div className="form-grid">
       <InputField name="date" label="Date" type="date" min="1900-01-01" max="2200-12-31" defaultValue={local.date} required />
       <InputField name="time" label="Time" type="time" defaultValue={local.time} required />
-      <TimeZoneField zone={timeZone} />
+      <TimeZoneField zone={timeZone} hint="Enter the date and time for this location." />
       <ReminderField value={entry ? entry.reminder_minutes : 1440} />
     </div>
     <TextField name="notes" label={isAppointment ? "Visit notes (optional)" : "Preparation or notes (optional)"} defaultValue={entry?.notes ?? ""} maxLength={2000} />
