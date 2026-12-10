@@ -1,6 +1,7 @@
 import "server-only";
 import { isLosslessNumber, parse } from "lossless-json";
 import { z } from "zod";
+import { coinGecko } from "./coingecko";
 import { aggregateHoldings, assets, historicalValues, historyWindow, maxHistoryDays, tokenProgram, valueHoldings, type Duration, type Market, type Portfolio } from "./portfolio";
 
 const rpcEnvelope = z.object({ jsonrpc: z.literal("2.0"), id: z.literal("atrial"), result: z.unknown() });
@@ -54,20 +55,6 @@ async function walletBalances(address: string) {
     return { mint, ...tokenAmount };
   });
   return aggregateHoldings(BigInt(value.value), accounts);
-}
-
-async function coinGecko(path: string, revalidate: number) {
-  const pro = process.env.COINGECKO_API_TIER === "pro";
-  const base = pro ? "https://pro-api.coingecko.com/api/v3" : "https://api.coingecko.com/api/v3";
-  const key = process.env.COINGECKO_API_KEY;
-  if (pro && !key) throw new Error("CoinGecko Pro is unconfigured");
-  const headers = new Headers({ Accept: "application/json" });
-  if (key) headers.set(pro ? "x-cg-pro-api-key" : "x-cg-demo-api-key", key);
-  const response = await fetch(base + path, {
-    headers, next: { revalidate }, signal: AbortSignal.timeout(8000), redirect: "error",
-  });
-  if (!response.ok) throw new Error("CoinGecko request failed");
-  return response.json() as Promise<unknown>;
 }
 
 const marketItem = z.object({
