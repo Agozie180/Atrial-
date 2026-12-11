@@ -6,6 +6,19 @@ export function supabaseConfig() {
   return url && key ? { url, key } : null;
 }
 
+function loopbackOrigin(value: string) {
+  if (!URL.canParse(value)) return null;
+  const { protocol, hostname, origin } = new URL(value);
+  return protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(hostname) ? origin : null;
+}
+
+export function localEmailOrigin() {
+  if (process.env.NODE_ENV !== "development") return null;
+  const config = supabaseConfig();
+  if (!config || !loopbackOrigin(config.url)) return null;
+  return loopbackOrigin(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000");
+}
+
 export function fetchSupabase(input: RequestInfo | URL, init?: RequestInit) {
   const options = { ...init, cache: "no-store" as const };
   const url = new URL(input instanceof Request ? input.url : input);

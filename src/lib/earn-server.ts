@@ -145,7 +145,7 @@ export async function earnSnapshot(ctx: Context, scan: boolean): Promise<EarnSna
     const wrappedSol = asset === "SOL" ? view.usable(mint).toString() : undefined;
     const walletAmount = (asset === "SOL" ? view.native : view.usable(mint)).toString();
     const pref = prefs.data.find((entry) => entry.asset === asset);
-    const defaults = { asset, walletAmount, wrappedSol, earningAmount: null, earningUsd: null, earned: null, earnedUsd: null,
+    const defaults = { asset, walletAmount, wrappedSol, depositLimit: null, earningAmount: null, earningUsd: null, earned: null, earnedUsd: null,
       shares: "0", rate: null, maxRedeem: null, optedIn: false, auto: false, goalId: null, suggestion: null };
     if (asset === "JUP") return defaults;
     const shares = view.total(new PublicKey(receiptMints[asset]));
@@ -158,15 +158,18 @@ export async function earnSnapshot(ctx: Context, scan: boolean): Promise<EarnSna
     const maxRedeem = spendableValue?.toString() ?? null;
     const ledgerRows = ledger.data.filter((row) => row.asset === asset);
     const earned = value === null || ledger.data.length === 1000 ? null : earningsFor(ledgerRows, shares, value);
-    const maxNew = value === null ? 0n : launchCap(asset) - value;
-    const candidate = flags.auto && flags.deposits && pref?.auto_since_slot != null ? incoming.data.find((row) =>
-      row.asset === asset && row.slot > pref.auto_since_slot! && !ledgerRows.some((record) => record.deposit_signature === row.signature)) : null;
     const available = BigInt(walletAmount) + BigInt(wrappedSol ?? "0");
-    const suggested = candidate ? [BigInt(candidate.amount), available, maxNew].reduce((smallest, item) => item < smallest ? item : smallest) : 0n;
+    const headroom = value === null ? 0n : launchCap(asset) - value;
+    const depositLimit = flags.deposits && rate ? (headroom <= 0n ? 0n : available < headroom ? available : headroom) : null;
+    const autoSinceSlot = pref?.auto_since_slot;
+    const candidate = flags.auto && depositLimit && autoSinceSlot != null ? incoming.data.find((row) =>
+      row.asset === asset && row.slot > autoSinceSlot && !ledgerRows.some((record) => record.deposit_signature === row.signature)) : null;
+    const credit = candidate ? BigInt(candidate.amount) : 0n;
+    const suggested = depositLimit !== null && depositLimit < credit ? depositLimit : credit;
     const dollars = (raw: bigint) => price === null ? null : Number(decimalAmount(raw, info.decimals)) * price;
     return { ...defaults, shares: shares.toString(), earningAmount: value?.toString() ?? null,
       earningUsd: value === null ? null : value === 0n ? 0 : dollars(value), earned, earnedUsd: earned ? dollars(BigInt(earned.total)) : null,
-      rate, maxRedeem, optedIn: !!pref, auto: pref?.auto_since_slot != null, goalId: pref?.goal_id ?? null,
+      rate, maxRedeem, depositLimit: depositLimit?.toString() ?? null, optedIn: !!pref, auto: autoSinceSlot != null, goalId: pref?.goal_id ?? null,
       suggestion: candidate && suggested > 0n ? { signature: candidate.signature, amount: suggested.toString() } : null };
   }));
   return { positions, flags, latest: latest ? review(latest) : null, asOf, scanIncomplete,

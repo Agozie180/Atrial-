@@ -4,6 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { invalid, type ActionState } from "@/lib/action-state";
+import { isInternalAccountEmail } from "@/lib/auth-paths";
 import { requireSession, rememberProfile, workspace } from "@/lib/session";
 import { email, fields, id, profileSchema } from "@/lib/validation";
 
@@ -37,14 +38,14 @@ export async function saveProfile(_: ActionState, form: FormData): Promise<Actio
 }
 
 export async function inviteCaregiver(_: ActionState, form: FormData): Promise<ActionState> {
-  const input = z.object({ profile_id: id, email: z.union([z.string().trim().length(0).transform(() => null), email]),
+  const input = z.object({ profile_id: id, email: email.refine((address) => !isInternalAccountEmail(address)),
     access_level: z.enum(["view", "manage"]) })
     .safeParse(fields(form, ["profile_id", "email", "access_level"]));
   if (!input.success) return invalid(input.error);
   const { supabase } = await requireSession("/family");
   const result = await supabase.rpc("invite_caregiver", input.data);
   if (result.error?.code === "23505") return { error: "That caregiver already has access." };
-  if (result.error?.code === "22023") return { error: "Enter an email address different from your own, or leave it blank to share a link." };
+  if (result.error?.code === "22023") return { error: "Enter a valid caregiver email address different from your own." };
   if (result.error) return unavailable;
   revalidatePath("/family");
   return { message: "Invitation created. Copy the link under Pending invitations." };
@@ -55,7 +56,6 @@ export async function acceptInvite(_: ActionState, form: FormData): Promise<Acti
   if (!input.success) return unavailable;
   const { supabase } = await requireSession("/invite/" + input.data);
   const result = await supabase.rpc("accept_caregiver_invite", { invite_id: input.data });
-  if (result.error?.code === "23505") return { error: "You already have access to this profile. Open it from Family care." };
   if (result.error || !result.data) return unavailable;
   await rememberProfile(result.data);
   revalidatePath("/", "layout");

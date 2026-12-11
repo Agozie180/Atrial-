@@ -12,8 +12,10 @@ export const metadata: Metadata = { title: "Sign in" };
 export default async function SignIn({ searchParams }: QueryPage) {
   const next = safeNext((await searchParams).next);
   if (await session()) redirect(next);
-  return <AuthScreen title="Welcome back." description="Sign in to your private care workspace.">
-    <PrivyAuthOption next={next} />
+  const invited = next.startsWith("/invite/");
+  return <AuthScreen title={invited ? "Sign in to accept your invitation." : "Welcome back."}
+    description={invited ? "Use the email address the profile owner invited." : "Sign in to your private care workspace."}>
+    <PrivyAuthOption next={next} intent="sign-in" />
     <p className="auth-switch">New to Atrial? <Link href={authLink("/sign-up", next)}>Create an account</Link></p>
   </AuthScreen>;
 }

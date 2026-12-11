@@ -6,7 +6,7 @@ import { toSolanaWalletConnectors } from "@privy-io/react-auth/solana";
 const config: PrivyClientConfig = {
   appearance: {
     theme: "light",
-    accentColor: "#247656",
+    accentColor: "#902740",
     walletChainType: "solana-only",
     walletList: ["phantom", "solflare", "detected_solana_wallets", "wallet_connect_qr_solana"],
   },

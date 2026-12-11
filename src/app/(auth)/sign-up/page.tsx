@@ -12,8 +12,10 @@ export const metadata: Metadata = { title: "Create account" };
 export default async function SignUp({ searchParams }: QueryPage) {
   const next = safeNext((await searchParams).next);
   if (await session()) redirect(next);
-  return <AuthScreen title="Make care feel simpler." description="Create an account to organise your healthcare.">
-    <PrivyAuthOption next={next} />
+  const invited = next.startsWith("/invite/");
+  return <AuthScreen title={invited ? "Create your caregiver account." : "Create your account."}
+    description={invited ? "Use the email address the profile owner invited." : "Organise your healthcare in a private workspace."}>
+    <PrivyAuthOption next={next} intent="sign-up" />
     <p className="auth-switch">Already have an account? <Link href={authLink("/sign-in", next)}>Sign in</Link></p>
   </AuthScreen>;
 }

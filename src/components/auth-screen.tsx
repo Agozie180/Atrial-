@@ -7,9 +7,8 @@ export function AuthScreen({ title, description, children }: { title: string; de
       <Brand />
       <div className="auth-form-wrap"><h1>{title}</h1><p>{description}</p>{children}</div>
     </div>
-    <div className="auth-photo">
-      <Image src="/care-morning.webp" alt="" fill sizes="50vw" loading="eager" />
-      <p>Your health.<br />Your schedule.<br /><em>Your peace of mind.</em></p>
+    <div className="auth-photo" aria-hidden="true">
+      <Image src="/care-morning.webp" alt="" fill sizes="(max-width: 760px) 1px, 52vw" loading="eager" />
     </div>
   </main>;
 }

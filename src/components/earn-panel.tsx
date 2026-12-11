@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, ExternalLink, RefreshCw } from "lucide-react";
 import type { EarnAction, EarnAsset, GoalWithCare } from "@/lib/database.types";
-import { displayAmount, recentApy, type EarnPosition, type EarnReview, type EarnSnapshot } from "@/lib/earn";
+import { assetInfo, displayAmount, rawAmount, recentApy, type EarnPosition, type EarnReview, type EarnSnapshot } from "@/lib/earn";
 import { estimatedMoney } from "@/lib/portfolio";
 
 export type EarnCommand =
@@ -48,9 +48,12 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
   const [wrapped, setWrapped] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [savingAuto, setSavingAuto] = useState<EarnAsset | null>(null);
   const working = useRef(false);
   const revision = useRef(0);
   const reviewStatus = useRef<EarnReview | null>(null);
+  const transaction = useRef<HTMLDivElement>(null);
+  const focusTransaction = useRef(false);
 
   const showReview = useCallback((value: EarnReview | null) => {
     reviewStatus.current = value;
@@ -99,6 +102,13 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
     return () => { controller.abort(); window.clearInterval(timer); };
   }, [demo, id, load, showReview, status, transport]);
 
+  useEffect(() => {
+    if (!focusTransaction.current || !transaction.current) return;
+    focusTransaction.current = false;
+    transaction.current.focus({ preventScroll: true });
+    transaction.current.scrollIntoView({ block: "start" });
+  }, [draft, review]);
+
   async function run(task: () => Promise<void>) {
     if (working.current) return;
     working.current = true;
@@ -110,10 +120,11 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
   }
 
   const locked = review?.status === "pending" || review?.status === "prepared";
-  function begin(position: EarnPosition, action: EarnAction) {
+  function begin(position: EarnPosition, action: EarnAction, initialAmount?: string) {
+    focusTransaction.current = true;
     setDraft({ position, action });
     showReview(null);
-    setAmount("");
+    setAmount(initialAmount ? displayAmount(initialAmount, position.asset) : "");
     setDestination("");
     setConfirmation("");
     setWrapped(position.asset === "SOL" && action === "send" && BigInt(position.wrappedSol ?? "0") > 0n);
@@ -123,6 +134,7 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
   function prepare(command: Omit<Extract<EarnCommand, { op: "prepare" }>, "op" | "id">) {
     return run(async () => {
       const result = await transport({ ...command, op: "prepare", id: crypto.randomUUID() }) as EarnReview;
+      focusTransaction.current = true;
       showReview(result);
       setDraft(null);
     });
@@ -134,8 +146,12 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
     if (draft.action === "send" && destination.trim() !== confirmation.trim()) {
       setError("The destination addresses must match exactly."); return;
     }
-    void prepare({ asset: draft.position.asset, action: draft.action,
-      ...(draft.action === "redeem" ? {} : { amount }),
+    const { asset } = draft.position;
+    const suggested = draft.action === "deposit" && draft.position.suggestion;
+    const requested = suggested && rawAmount(amount.trim(), assetInfo(asset).decimals);
+    void prepare({ asset, action: draft.action,
+      ...(draft.action === "redeem" ? {} : { amount: amount.trim() }),
+      ...(suggested && requested && requested <= BigInt(suggested.amount) ? { depositSignature: suggested.signature } : {}),
       ...(draft.action === "send" ? { destination: destination.trim(), wrappedSol: wrapped } : {}) });
   }
 
@@ -155,14 +171,29 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
   }
 
   function setPreference(asset: EarnAsset, option: { auto?: boolean; goalId?: string | null } = {}) {
-    return run(async () => { await transport({ op: "preference", asset, ...option }); await load(); });
+    return run(async () => {
+      const { auto } = option;
+      if (auto !== undefined) setSavingAuto(asset);
+      try {
+        await transport({ op: "preference", asset, ...option });
+        if (auto !== undefined) setSnapshot((current) => current && {
+          ...current,
+          positions: current.positions.map((position) => position.asset === asset ?
+            { ...position, auto, suggestion: auto ? position.suggestion : null } : position),
+        });
+        await load();
+      } finally { setSavingAuto(null); }
+    });
   }
 
-  const draftBalance = draft ? (draft.action === "withdraw" ? draft.position.maxRedeem ?? "0" : wrapped ? draft.position.wrappedSol ?? "0" :
-    (BigInt(draft.position.walletAmount) + (draft.action === "deposit" ? BigInt(draft.position.wrappedSol ?? "0") : 0n)).toString()) : "0";
-  return <section className="panel section-stack" aria-label={demo ? "Simulated Care Fund Earn" : "Care Fund Earn"}>
-    <div className="panel-heading"><div><h2>{demo ? "Simulated Care Fund Earn" : "Care Fund Earn"}</h2>
-      <p>{demo ? "Practice with invented balances, example rates and simulated approvals." : "Opt in by asset to earn variable yield on verified funds in your Atrial wallet. Recorded savings are tracked separately."}</p></div>
+  const draftBalance = draft ? (draft.action === "deposit" ? draft.position.depositLimit ?? "0" :
+    draft.action === "withdraw" ? draft.position.maxRedeem ?? "0" :
+      wrapped ? draft.position.wrappedSol ?? "0" : draft.position.walletAmount) : "0";
+  const issue = error && <p role="alert" className="form-message error-message">{error}</p>;
+  return <section className="panel section-stack earn-panel" aria-label={demo ? "Simulated Care Fund Earn" : "Care Fund Earn"}>
+    <div className="panel-heading earn-heading"><div><h2>{demo ? "Simulated Care Fund Earn" : "Care Fund Earn"}</h2>
+      <p>{demo ? "Practice with invented balances, example rates and simulated approvals." :
+        "Lend from your Atrial wallet. Earnings begin after you approve a deposit and it confirms on Solana."}</p></div>
       <button type="button" className="button secondary small-button" disabled={busy} onClick={() => run(async () => {
         if (review) showReview(await transport({ op: "status", id: review.id }) as EarnReview);
         await load();
@@ -171,15 +202,23 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
       <p className="small muted">Atrial is not a bank. Funds are not insured. APY changes and may fall to zero. Jupiter Lend can lose principal through smart-contract, liquidity, oracle, governance or asset failures. Stablecoins can lose their peg. SOL can decline in price. Protocol liquidity can delay withdrawals. Only risk funds you can afford to lose.</p>
       <p className="small muted">Privy provides the embedded wallet. You approve each transaction. Access depends on your Privy sign-in or a wallet recovery method you set up. Verify recovery before funding the wallet.</p>
     </details>}
-    {error && <p role="alert" className="form-message error-message">{error}</p>}
+    {!draft && !review && issue}
     {!snapshot && !error && <p role="status" className="small muted">Checking wallet balances and earning positions…</p>}
     {snapshot && !snapshot.flags.deposits && <p role="status" className="small muted">New Earn deposits are paused. Existing positions can be redeemed when the protocol has liquidity.</p>}
     {snapshot && <div className="earn-grid">{snapshot.positions.map((position) => {
       const { asset } = position;
       const rate = recentApy(position.rate, checkedAt);
       const spendable = BigInt(position.walletAmount) + BigInt(position.wrappedSol ?? "0") > 0n;
-      return <article className="list-card section-stack" key={asset}>
-        <div><h3>{asset}</h3><p className="small muted">{asset === "JUP" ? "Earn unavailable. No suitable liquid JUP route was verified." : demo ? "Example lending pool" : "Jupiter Lend"}</p></div>
+      const canDeposit = !!rate && position.depositLimit !== null && position.depositLimit !== "0";
+      const reviewAmount = canDeposit ? position.suggestion?.amount ??
+        (position.auto && snapshot.flags.auto && asset !== "SOL" ? position.depositLimit : null) : null;
+      const depositLabel = reviewAmount ? `Review ${format(reviewAmount, asset)} for Earn` :
+        `${position.shares === "0" ? "Earn" : "Add"} ${asset}`;
+      return <article className="list-card section-stack earn-asset" key={asset}>
+        <div className="earn-asset-heading"><h3>{asset}</h3>
+          {asset === "JUP" ? <p className="small muted">Earn unavailable</p> :
+            <p className="earn-rate">{rate ? `${rate.variableApy.toFixed(2)}%` : "Unavailable"} <span>{demo ? "Example APY" : "Variable APY"}</span></p>}
+        </div>
         <dl className="earn-metrics small">
           <dt>Available wallet balance</dt><dd>{format(position.walletAmount, asset)}{position.wrappedSol && position.wrappedSol !== "0" ? " + " + displayAmount(position.wrappedSol, "SOL") + " wrapped SOL" : ""}</dd>
           {asset !== "JUP" && <>
@@ -188,7 +227,6 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
             <dt>Earned so far</dt><dd>{position.earned ? format(position.earned.total, asset) : "Cost basis unavailable"}
               {position.earnedUsd !== null && <> · {estimatedMoney(position.earnedUsd)} estimate</>}</dd>
             {position.earned && <><dt>Recorded on-chain principal</dt><dd>{format(position.earned.principal, asset)}</dd></>}
-            <dt>{demo ? "Example APY" : "Variable APY"}</dt><dd>{rate ? `${rate.variableApy.toFixed(2)}%` : "Unavailable"}</dd>
           </>}
         </dl>
         {rate && !demo && <p className="small muted">{rate.includesRewards ? "Includes pool rewards." : "Lending yield."}{" "}Checked {timeFormat.format(new Date(rate.checkedAt))} UTC using Jupiter Lend on Solana.</p>}
@@ -199,26 +237,33 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
             <option value="">Unallocated</option>{goals.map((goal) => <option value={goal.id} key={goal.id}>{goal.name}</option>)}
             {position.goalId && !goals.some((goal) => goal.id === position.goalId) && <option value={position.goalId}>Goal on another page</option>}
           </select></label>
-          {(snapshot.flags.auto || position.auto) && <label className="small"><input type="checkbox" checked={position.auto} disabled={busy || (!position.auto && !snapshot.flags.deposits)}
-            onChange={(event) => setPreference(asset, { auto: event.target.checked })} />{" "} Prepare auto-earn approvals for future deposits</label>}
-          {position.auto && <p className="small muted">Checks for new deposits while Care Fund is open. Each deposit needs your approval.</p>}
+          {(snapshot.flags.auto || position.auto) && <div className="earn-auto">
+            <label className="earn-toggle"><input type="checkbox" checked={position.auto} disabled={busy || (!position.auto && !snapshot.flags.deposits)}
+              aria-label={`${asset} Auto Earn approvals`} onChange={(event) => setPreference(asset, { auto: event.target.checked })} />
+              <strong>Auto Earn approvals</strong></label>
+            <p className="small muted" role="status">{savingAuto === asset ? "Saving Auto Earn preference…" :
+              position.auto && (!snapshot.flags.auto || !snapshot.flags.deposits) ? "Auto Earn approvals are paused." :
+              position.suggestion ? "New transfer ready to review." :
+                position.auto ? "On. Care Fund checks for new transfers while this page is open." :
+                  "Show new transfers for approval while this page is open."}</p>
+          </div>}
         </>}
         <div className="wallet-controls">
-          {asset !== "JUP" && snapshot.flags.deposits && (position.optedIn ? <button className="button primary small-button" type="button" disabled={!spendable || !rate || busy || locked}
-            onClick={() => begin(position, "deposit")}>{position.shares === "0" ? "Earn" : "Add"} {asset}</button> :
+          {asset !== "JUP" && snapshot.flags.deposits && (position.optedIn ? <button className="button primary small-button" type="button" disabled={!canDeposit || busy || locked}
+            onClick={() => begin(position, "deposit", reviewAmount ?? undefined)}>{depositLabel}</button> :
             <button className="button primary small-button" type="button" disabled={busy} onClick={() => setPreference(asset)}>Opt in to {asset} Earn</button>)}
           {position.shares !== "0" && <>
             <button type="button" className="button secondary small-button" disabled={busy || locked || !position.maxRedeem || position.maxRedeem === "0"} onClick={() => begin(position, "withdraw")}>Withdraw {asset}</button>
             <button type="button" className="button secondary small-button" disabled={busy || locked || !position.maxRedeem || position.maxRedeem === "0"} onClick={() => begin(position, "redeem")}>Redeem all {asset}</button>
           </>}
           {snapshot.flags.sends && !demo && <button type="button" className="button secondary small-button" disabled={busy || locked || !spendable} onClick={() => begin(position, "send")}>Send {asset}</button>}
-          {position.suggestion && !locked && <button type="button" className="button secondary small-button" disabled={busy} onClick={() => {
-            if (position.suggestion) void prepare({ action: "deposit", asset, amount: displayAmount(position.suggestion.amount, asset), depositSignature: position.suggestion.signature });
-          }}>Review incoming {format(position.suggestion.amount, asset)} for Earn</button>}
         </div>
+        {snapshot.flags.deposits && position.optedIn && spendable && !canDeposit &&
+          <p className="small muted">{rate ? "This position has reached its deposit limit." : "The pool quote is unavailable. Refresh Earn to try again."}</p>}
         {!spendable && asset !== "JUP" && <p className="small muted">No spendable {asset} in this wallet.</p>}
       </article>;
     })}</div>}
+    {(draft || review) && <div className="earn-transaction" ref={transaction} tabIndex={-1}>
     {draft && <form className="list-card stack-form" aria-label="Prepare Earn transaction" onSubmit={reviewDraft}>
       <h3>{actionLabels[draft.action]} · {draft.position.asset}</h3>
       {draft.action !== "redeem" ? <>
@@ -226,16 +271,21 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
         <div className="wallet-controls">{[25, 50, 100].map((percent) => <button type="button" className="button secondary small-button" key={percent}
           onClick={() => setAmount(displayAmount((BigInt(draftBalance) * BigInt(percent) / 100n).toString(), draft.position.asset))}>{percent}%</button>)}</div>
       </> : <p className="small muted">Redeem all available receipt shares to your Atrial wallet.</p>}
+      {!demo && draft.action === "deposit" && draft.position.asset !== "SOL" &&
+        <p className="small muted">Your Atrial wallet needs native SOL for the network fee and any token-account rent.</p>}
       {draft.action === "send" && <>
         <p className="small muted">Solana mainnet only. Check that the recipient supports the asset. Confirmed transfers are irreversible.</p>
         {draft.position.asset === "SOL" && draft.position.wrappedSol !== "0" && <label className="small"><input type="checkbox" checked={wrapped} onChange={(event) => setWrapped(event.target.checked)} /> Send wrapped SOL</label>}
         <label className="field"><span>Destination Solana address</span><input autoComplete="off" required maxLength={44} value={destination} onChange={(event) => setDestination(event.target.value)} /></label>
         <label className="field"><span>Confirm destination address</span><input autoComplete="off" required maxLength={44} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /></label>
       </>}
-      <div className="wallet-controls"><button className="button primary small-button" type="submit" disabled={busy}>Review transaction <ArrowRight size={15} /></button>
-        <button className="button secondary small-button" type="button" onClick={() => setDraft(null)} disabled={busy}>Cancel</button></div>
+      {issue}
+      <div className="wallet-controls"><button className="button primary small-button" type="submit" disabled={busy}>
+        {busy ? "Preparing transaction…" : <>Review transaction <ArrowRight size={15} /></>}
+      </button>
+        <button className="button secondary small-button" type="button" onClick={() => { setDraft(null); setError(""); }} disabled={busy}>Cancel</button></div>
     </form>}
-    {review && <div className="list-card section-stack" aria-label="Earn transaction status">
+    {!draft && review && <div className="list-card section-stack" aria-label="Earn transaction status">
       <div><h3>{actionLabels[review.action]}</h3><p role="status"><strong>{demo ? "Simulated · " + review.status : statusLabels[review.status]}</strong></p></div>
       <dl className="earn-metrics small"><dt>{review.action === "redeem" ? "Estimated amount" : "Amount"}</dt>
         <dd>{review.wrappedSol ? displayAmount(review.expectedAssets, "SOL") + " wrapped SOL" : format(review.expectedAssets, review.asset)}</dd>
@@ -249,10 +299,14 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
         <a className="text-link" href={explorer(review.signature)} target="_blank" rel="noreferrer">View on Solana Explorer <ExternalLink size={14} /></a>}
       {review.failure === "preflight-rejected" && <p className="small muted">Solana rejected the transaction during simulation. Refresh your balances and review a new transaction.</p>}
       {review.failure === "accounting-unavailable" && <p className="small muted">Solana confirmed the transaction. The app couldn’t reconcile its accounting details.</p>}
+      {issue}
       {review.status === "prepared" && <div className="wallet-controls">
-        <button type="button" className="button primary small-button" disabled={busy} onClick={() => approve(review)}>{demo ? "Approve simulation" : "Approve in Privy"}</button>
+        <button type="button" className="button primary small-button" disabled={busy} onClick={() => approve(review)}>
+          {busy ? "Waiting for approval…" : demo ? "Approve simulation" : "Approve in Privy"}
+        </button>
         <button type="button" className="button secondary small-button" disabled={busy} onClick={() => run(async () => showReview(await transport({ op: "cancel", id: review.id }) as EarnReview))}>Cancel approval</button>
       </div>}
+    </div>}
     </div>}
     {snapshot?.scanIncomplete && <p className="small muted" role="status">Incoming transfers could not be checked. Refresh Earn to retry.</p>}
     {!!snapshot?.deposits.length && <details className="card-notes"><summary>Recent incoming transfers</summary><ul className="small">

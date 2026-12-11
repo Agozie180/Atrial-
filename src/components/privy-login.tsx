@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { useLogin, useLoginWithEmail, useLoginWithSiws, usePrivy } from "@privy-io/react-auth";
-import { ArrowRight, ExternalLink, LoaderCircle, Wallet } from "lucide-react";
+import { useLogin, useLoginWithEmail, useLoginWithOAuth, useLoginWithSiws, usePrivy } from "@privy-io/react-auth";
+import { ArrowLeft, ExternalLink, LoaderCircle, Mail } from "lucide-react";
 import { StandardConnect, type StandardConnectFeature } from "@wallet-standard/features";
 import type { Wallet as StandardWallet, WalletAccount } from "@wallet-standard/base";
 import { base64 } from "@scure/base";
@@ -12,6 +12,7 @@ import { exchangePrivyAccount } from "@/lib/privy/client";
 import { email as emailSchema } from "@/lib/validation";
 import { walletBrowseLinks } from "@/lib/wallet-links";
 import { solanaAccounts, useStandardWallets } from "@/lib/wallet-standard";
+import { ProviderSignInButtons } from "./provider-sign-in-buttons";
 
 type Props = { intent: "sign-in"; next: string; linkedId?: string } | { intent: "link" };
 
@@ -47,14 +48,14 @@ export function PrivyLogin(props: Props) {
     }
   }
 
-  const { login } = useLogin({
-    onComplete: ({ user }) => void exchange(user.id),
-    onError: (code) => {
-      if (code === "disallowed_login_method") setError("This sign-in method is unavailable. Choose another method.");
-      else if (code !== "exited_auth_flow") setError("Couldn’t complete sign-in. Try again.");
-    },
-  });
-  const emailLogin = useLoginWithEmail({ onComplete: ({ user }) => void exchange(user.id) });
+  const onComplete = ({ user }: { user: { id: string } }) => void exchange(user.id);
+  function onLoginError(code: string) {
+    if (code === "disallowed_login_method") setError("This sign-in method is unavailable. Choose another method.");
+    else if (code !== "exited_auth_flow") setError("Couldn’t complete sign-in. Try again.");
+  }
+  const { login } = useLogin({ onComplete, onError: onLoginError });
+  const { initOAuth, loading: oauthLoading } = useLoginWithOAuth({ onComplete, onError: onLoginError });
+  const emailLogin = useLoginWithEmail({ onComplete });
   const siws = useLoginWithSiws();
   const wallets = useStandardWallets().filter((wallet) => wallet.chains.includes(mainnetChain) &&
     wallet.features[StandardConnect] && wallet.features["solana:signMessage"]);
@@ -127,14 +128,29 @@ export function PrivyLogin(props: Props) {
     else setMethod("email");
   }
 
+  async function social(provider: "google" | "twitter") {
+    setError("");
+    try { await initOAuth({ provider }); }
+    catch (failure) { onLoginError((failure as { privyErrorCode?: string })?.privyErrorCode ?? "oauth_error"); }
+  }
+
   const label = wrongAccount ? "Sign out of this Privy account" : props.intent === "link" ? "Link Privy sign-in" :
     expectedId ? "Sign in to your Privy wallet" : authenticated ? "Continue with Privy" : "Continue with email";
   const contact = user?.email?.address ?? user?.google?.email ?? user?.apple?.email;
+  const disabled = !ready || pending || oauthLoading;
 
   return <div className="privy-login">
-    {(method !== "email" || authenticated) && <button type="button" className="button primary" disabled={!ready || pending} onClick={() => begin()}>
-      {pending ? <><LoaderCircle className="spin" size={16} /> Connecting…</> : <>{label}<ArrowRight size={15} /></>}
-    </button>}
+    {(!method || authenticated) && <div className="sign-in-methods">
+      <button type="button" className="button primary" disabled={disabled} onClick={() => begin()}>
+        {pending ? <><LoaderCircle className="spin" size={17} aria-hidden="true" /> Connecting…</> : <>
+          {!authenticated && <Mail size={18} aria-hidden="true" />}{label}
+        </>}
+      </button>
+      {props.intent === "sign-in" && !authenticated && <ProviderSignInButtons disabled={disabled} onChoose={(provider) => {
+        if (provider === "solana") void begin(true);
+        else void social(provider);
+      }} />}
+    </div>}
     {method === "email" && !authenticated && <form className="stack-form" onSubmit={emailSubmit} noValidate>
       <label className="field"><span>Email address</span><input type="email" autoComplete="email" required maxLength={254}
         value={email} onChange={(event) => setEmail(event.target.value)} readOnly={codeSent} /></label>
@@ -143,12 +159,6 @@ export function PrivyLogin(props: Props) {
         {codeSent && <button type="button" className="button secondary" disabled={pending} onClick={() => { setCodeSent(false); setError(""); }}>Request another code</button>}
       </div>
     </form>}
-    {props.intent === "sign-in" && !authenticated && method !== "wallet" && <button type="button" className="button secondary"
-      disabled={!ready || pending} onClick={() => begin(true)}>
-      <Wallet size={16} /> Sign in with a Solana wallet
-    </button>}
-    {props.intent === "sign-in" && !authenticated && <button type="button" className="button secondary" disabled={!ready || pending}
-      onClick={() => { setError(""); login({ loginMethods: ["google", "twitter"] }); }}>Continue with Google or X</button>}
     {props.intent === "sign-in" && !authenticated && method === "wallet" && <div className="section-stack">
       <p className="small muted">Sign a message to prove wallet ownership.</p>
       {wallets.length ? <div className="wallet-controls">{wallets.map((wallet) => <button className="button secondary small-button" key={wallet.name}
@@ -159,6 +169,11 @@ export function PrivyLogin(props: Props) {
       <button type="button" className="text-button" disabled={pending}
         onClick={() => { setError(""); login({ loginMethods: ["wallet"], walletChainType: "solana-only" }); }}>More wallet options including WalletConnect</button>
     </div>}
+    {!authenticated && method && <button type="button" className="text-button sign-in-back" disabled={pending} onClick={() => {
+      setMethod(null);
+      setCodeSent(false);
+      setError("");
+    }}><ArrowLeft size={15} aria-hidden="true" /> Back to sign-in options</button>}
     {authenticated && !wrongAccount && <div className="privy-session">
       {contact && <span className="small muted wrap-content">{contact}</span>}
       <button type="button" className="text-button" onClick={endPrivySession} disabled={pending}>Use a different Privy account</button>

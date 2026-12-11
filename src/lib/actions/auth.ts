@@ -2,12 +2,39 @@
 
 import { z } from "zod";
 import { redirect } from "next/navigation";
-import { safeNext } from "@/lib/auth-paths";
+import { authLink, isInternalAccountEmail, safeNext } from "@/lib/auth-paths";
+import { privyAppId } from "@/lib/privy/config";
+import { localEmailOrigin } from "@/lib/supabase/config";
 import { clearSessionCookies, createSupabase } from "@/lib/supabase/server";
 import type { ActionState } from "@/lib/action-state";
 import { isPushEndpoint } from "@/lib/push-endpoint";
+import { email } from "@/lib/validation";
 
 const unavailable = { error: "Atrial’s authentication service is unavailable. Please try again later." };
+
+export async function requestLocalEmailLink(_: ActionState, form: FormData): Promise<ActionState> {
+  const origin = localEmailOrigin();
+  if (!origin || privyAppId()) return unavailable;
+  const address = email.safeParse(form.get("email"));
+  if (!address.success || isInternalAccountEmail(address.data)) return { error: "Enter a valid email address." };
+  const intent = form.get("intent");
+  if (intent !== "sign-in" && intent !== "sign-up") return unavailable;
+
+  const supabase = await createSupabase();
+  if (!supabase) return unavailable;
+  const next = safeNext(form.get("next"));
+  const { error } = await supabase.auth.signInWithOtp({
+    email: address.data,
+    options: {
+      shouldCreateUser: intent === "sign-up",
+      emailRedirectTo: new URL(authLink("/auth/confirm", next), origin).href,
+    },
+  });
+  if (error?.status === 429) return { error: "Wait a minute before requesting another email." };
+  if (error?.code === "otp_disabled" && intent === "sign-in") return { error: "Create a local account for this email first." };
+  if (error) return { error: "Couldn’t send the email. Check that local Supabase and Mailpit are running." };
+  return { message: "Email sent. Open the message in the local inbox in this browser." };
+}
 
 export async function confirmEmail(_: ActionState, form: FormData): Promise<ActionState> {
   const supabase = await createSupabase();
@@ -23,7 +50,7 @@ export async function confirmEmail(_: ActionState, form: FormData): Promise<Acti
   redirect(safeNext(form.get("next")));
 }
 
-export async function signOut(endpoint?: string) {
+export async function signOut(endpoint?: string, next?: string) {
   const supabase = await createSupabase();
   if (supabase) {
     if (typeof endpoint === "string" && isPushEndpoint(endpoint)) {
@@ -32,5 +59,5 @@ export async function signOut(endpoint?: string) {
     await supabase.auth.signOut({ scope: "local" });
   }
   await clearSessionCookies();
-  redirect("/");
+  redirect(next ? authLink("/sign-in", next) : "/");
 }

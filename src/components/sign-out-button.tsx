@@ -4,9 +4,10 @@ import { useTransition } from "react";
 import { LogOut } from "lucide-react";
 import { signOut } from "@/lib/actions/auth";
 
-export function SignOutButton({ closeWalletSession }: { closeWalletSession?: () => Promise<void> }) {
+export function SignOutButton({ closeWalletSession, next }: { closeWalletSession?: () => Promise<void>; next?: string }) {
   const [pending, startSignOut] = useTransition();
-  return <button type="button" className="icon-button sign-out" title="Sign out" aria-label="Sign out" disabled={pending}
+  const label = next ? "Use a different email" : "Sign out";
+  return <button type="button" className={next ? "text-button" : "icon-button sign-out"} title={label} aria-label={label} disabled={pending}
     onClick={() => startSignOut(async () => {
       let endpoint: string | undefined;
       try {
@@ -20,6 +21,6 @@ export function SignOutButton({ closeWalletSession }: { closeWalletSession?: () 
         // A blocked push API should never prevent sign-out.
       }
       await closeWalletSession?.().catch(() => undefined);
-      await signOut(endpoint);
-    })}><LogOut size={19} /></button>;
+      await signOut(endpoint, next);
+    })}>{next ? label : <LogOut size={19} />}</button>;
 }

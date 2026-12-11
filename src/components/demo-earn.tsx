@@ -8,6 +8,7 @@ const goal = { id: "demo-eye-exam", name: "Eye exam" };
 
 function demoPositions(): EarnPosition[] {
   return earnAssets.map((asset) => ({ asset, walletAmount: asset === "USDC" ? "35000000" : "0",
+    depositLimit: null,
     earningAmount: asset === "USDC" ? "10000000" : asset === "JUP" ? null : "0", earningUsd: asset === "USDC" ? 10 : null,
     shares: asset === "USDC" ? "10000000" : "0", earned: asset === "USDC" ? {
       principal: "9900000", realised: "0", unrealised: "100000", total: "100000",
@@ -24,13 +25,15 @@ export function DemoEarn() {
     const item = "asset" in command ? data.positions.find((position) => position.asset === command.asset) : undefined;
     if (command.op === "snapshot") {
       const asOf = new Date().toISOString();
-      return { flags: { deposits: true, auto: false, sends: false }, latest: data.latest,
+      return { flags: { deposits: true, auto: true, sends: false }, latest: data.latest,
         asOf, scanIncomplete: false, deposits: [], positions: data.positions.map((position) => ({ ...position,
+          depositLimit: position.asset === "JUP" ? null : position.walletAmount,
           rate: position.asset === "JUP" ? null : { checkedAt: asOf, includesRewards: false, variableApy: 3 },
         })) } satisfies EarnSnapshot;
     }
     if (command.op === "preference" && item) {
       item.optedIn = true;
+      if (command.auto !== undefined) item.auto = command.auto;
       if (command.goalId !== undefined) item.goalId = command.goalId;
       return { ok: true };
     }

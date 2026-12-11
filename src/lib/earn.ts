@@ -74,6 +74,7 @@ export type EarnPosition = {
   asset: EarnAsset;
   walletAmount: string;
   wrappedSol?: string;
+  depositLimit: string | null;
   shares: string;
   earningAmount: string | null;
   earningUsd: number | null;

@@ -548,8 +548,10 @@ test("caregiver invitation, scoped viewing and revocation work through the brows
   }
 });
 
-test("an invited person can use their own email with a single-use Family care link", async ({ page, browser, baseURL }) => {
+test("a Family care link guides the owner and only works for the invited email", async ({ page, browser, baseURL }) => {
   const owner = await createAccount("Example organiser");
+  const invited = await createAccount("Invited caregiver");
+  const other = await createAccount("Other account");
   await signIn(page, owner.email);
   await page.goto("/family?new=1");
   await page.getByLabel("Name", { exact: true }).fill("Demo dependant");
@@ -557,38 +559,53 @@ test("an invited person can use their own email with a single-use Family care li
   await page.getByRole("button", { name: "Add dependant" }).click();
   await expect(page.getByRole("heading", { name: "Demo dependant" })).toBeVisible();
   await page.getByText("Manage caregiver access").click();
-  await expect(page.getByLabel("Caregiver’s email (optional)")).toHaveValue("");
+  const address = page.getByLabel("Caregiver’s email");
+  await expect(address).toHaveJSProperty("required", true);
+  await address.fill(invited.email);
   await page.getByRole("button", { name: "Create invitation" }).click();
-  await expect(page.getByText("Single-use shareable link", { exact: true })).toBeVisible();
-  const invite = new URL(await page.getByLabel("Invitation link").inputValue(), baseURL).pathname;
+  const link = page.getByLabel("Invitation link");
+  await expect(link).toBeVisible();
+  await link.focus();
+  const linkUrl = new URL(await link.inputValue());
+  expect(linkUrl.origin).toBe(baseURL);
+  const invite = linkUrl.pathname;
+  await page.goto(invite);
+  await expect(page.getByRole("heading", { name: "Your caregiver invitation." })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Accept invitation" })).toHaveCount(0);
 
   const guest = await browser.newContext({ baseURL, timezoneId: "Europe/London" });
   try {
     const recipient = await guest.newPage();
     await recipient.goto(invite);
-    await expect(recipient).toHaveURL(new URL(`/sign-in?next=${encodeURIComponent(invite)}`, baseURL).href);
-    const first = await createAccount("First invited guest");
-    await signIn(recipient, first.email);
+    const signInUrl = new URL(`/sign-in?next=${encodeURIComponent(invite)}`, baseURL).href;
+    await expect(recipient).toHaveURL(signInUrl);
+    await expect(recipient.getByRole("heading", { name: "Sign in to accept your invitation." })).toBeVisible();
+    await signIn(recipient, other.email);
+    await recipient.goto("/family");
+    await expect(recipient.getByRole("link", { name: "Review invitation" })).toHaveCount(0);
+    await recipient.goto(invite);
+    await expect(recipient.getByRole("heading", { name: "Invitation unavailable." })).toBeVisible();
+    await expect(recipient.getByRole("button", { name: "Accept invitation" })).toHaveCount(0);
+    await recipient.getByRole("button", { name: "Use a different email" }).click();
+    await expect(recipient).toHaveURL(signInUrl);
+
+    await signIn(recipient, invited.email);
     await recipient.goto("/family");
     await expect(recipient.getByRole("heading", { name: "Demo dependant" })).toHaveCount(0);
-    await recipient.goto(invite);
+    await recipient.getByRole("link", { name: "Review invitation" }).click();
+    await expect(recipient).toHaveURL(new URL(invite, baseURL).href);
     await expect(recipient.getByRole("heading", { name: "Accept caregiver access." })).toBeVisible();
     await expect(recipient.getByText("Demo dependant", { exact: true })).toHaveCount(0);
     await recipient.getByRole("button", { name: "Accept invitation" }).click();
     await expect(recipient.getByRole("heading", { name: "Demo dependant" })).toBeVisible();
     await expect(recipient.getByText("Can view care", { exact: true })).toBeVisible();
 
-    await page.reload();
-    await page.getByText("Manage caregiver access").click();
-    await expect(page.getByRole("list", { name: "Caregivers", exact: true })).toContainText(first.email);
-    await expect(page.getByRole("list", { name: "Pending invitations" })).toHaveCount(0);
-
-    await guest.clearCookies();
-    const second = await createAccount("Second invited guest");
-    await signIn(recipient, second.email);
     await recipient.goto(invite);
-    await expect(recipient.getByRole("heading", { name: "Invitation unavailable." })).toBeVisible();
-    await expect(recipient.getByRole("button", { name: "Accept invitation" })).toHaveCount(0);
+    await expect(recipient.getByRole("heading", { name: "Invitation already accepted." })).toBeVisible();
+    await page.goto("/family");
+    await page.getByText("Manage caregiver access").click();
+    await expect(page.getByRole("list", { name: "Caregivers", exact: true })).toContainText(invited.email);
+    await expect(page.getByRole("list", { name: "Pending invitations" })).toHaveCount(0);
   } finally {
     await guest.close();
   }
@@ -684,26 +701,33 @@ test("judges can opt in, approve simulated Earn, partially redeem and see a simu
   const earn = page.getByRole("region", { name: "Simulated Care Fund Earn" });
   const status = earn.getByLabel("Earn transaction status");
   await earn.getByRole("button", { name: "Opt in to USDC Earn" }).click();
-  await earn.getByRole("button", { name: "Add USDC" }).click();
-  await earn.getByLabel("Amount (USDC)").fill("5");
+  const auto = earn.getByRole("checkbox", { name: "USDC Auto Earn approvals" });
+  await auto.click();
+  await expect(auto).toBeChecked();
+  await expect(status).toHaveCount(0);
+  await earn.getByRole("button", { name: "Review 35 USDC for Earn" }).click();
+  const amount = earn.getByLabel("Amount (USDC)");
+  await expect(amount).toHaveValue("35");
+  await amount.fill("0.5");
   await earn.getByRole("button", { name: "Review transaction" }).click();
   await expect(status.getByRole("status")).toHaveText("Simulated · prepared");
+  await expect(earn.getByText("35 USDC", { exact: true })).toBeVisible();
   await earn.getByRole("button", { name: "Approve simulation" }).click();
   await expect(status.getByRole("status")).toHaveText("Simulated · pending");
   await expect(status.getByRole("status")).toHaveText("Simulated · confirmed");
-  await expect(earn.getByText("15 USDC · $15.00 estimate")).toBeVisible();
+  await expect(earn.getByText("10.5 USDC · $10.50 estimate")).toBeVisible();
   await earn.getByRole("button", { name: "Withdraw USDC" }).click();
   await earn.getByLabel("Amount (USDC)").fill("2");
   await earn.getByRole("button", { name: "Review transaction" }).click();
   await earn.getByRole("button", { name: "Approve simulation" }).click();
-  await expect(earn.getByText("13 USDC · $13.00 estimate")).toBeVisible();
+  await expect(earn.getByText("8.5 USDC · $8.50 estimate")).toBeVisible();
   await page.getByLabel("Simulate a failed transaction on the next approval").check();
   await earn.getByRole("button", { name: "Withdraw USDC" }).click();
   await earn.getByLabel("Amount (USDC)").fill("1");
   await earn.getByRole("button", { name: "Review transaction" }).click();
   await earn.getByRole("button", { name: "Approve simulation" }).click();
   await expect(status.getByRole("status")).toHaveText("Simulated · failed");
-  await expect(earn.getByText("13 USDC · $13.00 estimate")).toBeVisible();
+  await expect(earn.getByText("8.5 USDC · $8.50 estimate")).toBeVisible();
   await expect(earn.getByRole("link", { name: /Solana Explorer/ })).toHaveCount(0);
   expect(financialRequests).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);

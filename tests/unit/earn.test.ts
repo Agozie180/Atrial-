@@ -93,24 +93,29 @@ describe("Care Fund Earn", () => {
     finally { vi.unstubAllEnvs(); vi.unstubAllGlobals(); }
   });
 
-  it("simulates the real Jupiter SOL deposit builder before returning review bytes", async () => {
+  it.each([
+    { asset: "SOL", input: "0.001", shares: 900_000n, minimumSol: "5974440" },
+    { asset: "USDC", input: "0.5", shares: 454_545n, minimumSol: "2935160" },
+  ] as const)("simulates a $input $asset deposit with the Jupiter builder before returning unsigned review bytes", async ({ asset, input, shares, minimumSol }) => {
     const owner = Keypair.generate().publicKey;
-    const accountData = tokenAccount(new PublicKey(receiptMints.SOL), owner, 900000n).data;
+    const info = assetInfo(asset);
+    const mint = new PublicKey(info.mint);
+    const amount = rawAmount(input, info.decimals)!;
+    const accountData = tokenAccount(new PublicKey(receiptMints[asset]), owner, shares).data;
     const simulate = vi.fn(async () => ({ value: { err: null, accounts: [{ owner: TOKEN_PROGRAM_ID.toBase58(), data: [accountData.toString("base64"), "base64"] }] } }));
-    // Mock the pool's on-chain read separately. The instruction comes from the installed Jupiter SDK.
-    const spy = vi.spyOn(Connection.prototype, "getAccountInfo").mockImplementation(async (key) => key.toBase58() === assets[0].mint ?
-      { owner: TOKEN_PROGRAM_ID, lamports: 1, data: Buffer.alloc(82), executable: false, rentEpoch: 0 } : null);
+    const tokens = asset === "SOL" ? [] : [{ pubkey: getAssociatedTokenAddressSync(mint, owner), account: tokenAccount(mint, owner, amount) }];
     const rpc = new Connection("https://example.test");
-    Object.assign(rpc, { getBalance: async () => 100_000_000, getTokenAccountsByOwner: async () => ({ value: [] }),
+    Object.assign(rpc, { getBalance: async () => 100_000_000, getTokenAccountsByOwner: async () => ({ value: tokens }),
+      getAccountInfo: async (key: PublicKey) => key.equals(mint) ? { owner: TOKEN_PROGRAM_ID, data: Buffer.alloc(82) } : null,
       getMinimumBalanceForRentExemption: async (size: number) => size === 0 ? 890880 : 2039280,
       getLatestBlockhash: async () => ({ blockhash: PublicKey.default.toBase58(), lastValidBlockHeight: 100 }),
       getFeeForMessage: async () => ({ value: 5000 }), simulateTransaction: simulate,
     });
-    try {
-      const prepared = await prepareOnChain(rpc, owner, { asset: "SOL", action: "deposit", amount: 1_000_000n });
-      expect(prepared).toMatchObject({ expected_assets: "1000000", expected_shares: "900000", min_sol_lamports: "5974440" });
-      expect(simulate).toHaveBeenCalledTimes(1);
-    } finally { spy.mockRestore(); }
+    const prepared = await prepareOnChain(rpc, owner, { asset, action: "deposit", amount });
+    expect(prepared).toMatchObject({ expected_assets: amount.toString(), expected_shares: shares.toString(), min_sol_lamports: minimumSol });
+    const wire = VersionedTransaction.deserialize(Buffer.from(prepared.unsigned_transaction, "base64"));
+    expect(wire.signatures.every((signature) => signature.every((byte) => byte === 0))).toBe(true);
+    expect(simulate).toHaveBeenCalledTimes(1);
   });
 
   it("builds partial withdrawals and full redemptions from on-chain receipt shares", async () => {

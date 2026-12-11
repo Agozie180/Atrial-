@@ -189,6 +189,14 @@ type DoseRelationship = [{
   referencedColumns: ["id"];
 }];
 
+type CaregiverInviteRelationship = [{
+  foreignKeyName: "caregiver_invites_care_profile_id_fkey";
+  columns: ["care_profile_id"];
+  isOneToOne: false;
+  referencedRelation: "care_profiles";
+  referencedColumns: ["id"];
+}];
+
 type GoalRelationships = [{
   foreignKeyName: "savings_goals_appointment_id_fkey";
   columns: ["appointment_id"];
@@ -209,7 +217,7 @@ export type Database = {
   public: {
     Tables: {
       care_profiles: Table<CareProfile>;
-      caregiver_invites: Table<CaregiverInvite, never, never>;
+      caregiver_invites: Table<CaregiverInvite, never, never, CaregiverInviteRelationship>;
       caregiver_access: Table<CaregiverAccess, never, never>;
       medications: Table<Medication>;
       medication_doses: Table<Dose, never, never, DoseRelationship>;
@@ -229,7 +237,7 @@ export type Database = {
       health_timeline: { Row: TimelineEvent; Relationships: [] };
     };
     Functions: {
-      invite_caregiver: Fn<{ profile_id: string; email: string | null; access_level: Permission }, string>;
+      invite_caregiver: Fn<{ profile_id: string; email: string; access_level: Permission }, string>;
       caregiver_invite_permission: Fn<{ invite_id: string }, Permission | null>;
       accept_caregiver_invite: Fn<{ invite_id: string }, string>;
       revoke_caregiver_invite: Fn<{ invite_id: string }>;
