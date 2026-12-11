@@ -29,6 +29,17 @@ function usesKey(subscription: PushSubscription, key: Uint8Array) {
   return bytes.length === key.length && bytes.every((byte, i) => byte === key[i]);
 }
 
+function pushChangeError(error: unknown) {
+  if (error instanceof DOMException) {
+    if (error.name === "TimeoutError") return "The browser’s push service didn’t respond. Try again in a moment.";
+    if (error.name === "AbortError" && error.message === "Registration failed - push service error" && "brave" in navigator) {
+      return "Brave couldn’t register for push. Open brave://settings/privacy and check “Use Google services for push messaging”. " +
+        "If it’s off, turn it on and restart Brave, then try Enable device push again.";
+    }
+  }
+  return "Device settings or network access prevented this change. Try again.";
+}
+
 export function PushControl({ publicKey }: { publicKey?: string }) {
   const [status, setStatus] = useState<"checking" | "off" | "on" | "unsupported">("checking");
   const [message, setMessage] = useState<ActionState>({});
@@ -98,9 +109,7 @@ export function PushControl({ publicKey }: { publicKey?: string }) {
       setMessage(result);
       if (!result.error) setStatus("on");
     } catch (error) {
-      setMessage({ error: error instanceof DOMException && error.name === "TimeoutError"
-        ? "The browser’s push service didn’t respond. Try again in a moment."
-        : "Device settings or network access prevented this change. Try again." });
+      setMessage({ error: pushChangeError(error) });
     } finally {
       setPending(false);
     }

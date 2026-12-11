@@ -915,6 +915,26 @@ test("device push can be enabled when the browser holds another account’s subs
   ]));
 });
 
+test("Brave device push explains a push service error when site notifications are allowed", async ({ page }) => {
+  test.skip(!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY || !process.env.VAPID_SUBJECT,
+    "Configure VAPID keys to test browser push registration.");
+  const account = await createAccount("Brave push test account");
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "brave", { value: { isBrave: async () => true } });
+    Object.defineProperty(Notification, "permission", { value: "granted" });
+    PushManager.prototype.subscribe = async () => {
+      throw new DOMException("Registration failed - push service error", "AbortError");
+    };
+  });
+
+  await signIn(page, account.email);
+  await page.goto("/notifications");
+  await page.getByRole("button", { name: "Enable device push" }).click();
+  await expect(page.locator(".push-control").getByRole("alert"))
+    .toContainText("Open brave://settings/privacy and check “Use Google services for push messaging”.");
+  await expect(page.getByRole("button", { name: "Enable device push" })).toBeEnabled();
+});
+
 test("a subscribed device receives real Web Push from the reminder worker", async ({ baseURL }) => {
   test.skip(process.env.E2E_WEB_PUSH !== "1", "Enable E2E_WEB_PUSH to verify delivery using Microsoft Edge and configured VAPID keys.");
   const account = await createAccount("Push test account");
