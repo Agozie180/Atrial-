@@ -121,7 +121,7 @@ export default async function Medications({ searchParams }: QueryPage) {
   const [start, end] = pagerRange(page);
   const doseQuery = dosesFor(ctx).order("scheduled_at", { ascending: !history }).order("id");
   const filteredDoses = history ? doseQuery.neq("status", "pending")
-    : doseQuery.gte("scheduled_at", upcoming ? today.end : today.start).lt("scheduled_at", lastDay.end);
+    : doseQuery.eq("superseded", false).gte("scheduled_at", upcoming ? today.end : today.start).lt("scheduled_at", lastDay.end);
   const [doses, plansResult] = await Promise.all([
     todayView ? filteredDoses : filteredDoses.range(start, end),
     todayView ? supabase.from("medications").select("*").eq("care_profile_id", active.id).is("archived_at", null)
@@ -144,7 +144,7 @@ export default async function Medications({ searchParams }: QueryPage) {
     <div className="section-stack">
       <section className="panel" aria-labelledby="dose-schedule-heading">
         <div className="panel-heading"><div><h2 id="dose-schedule-heading">{history ? "Dose history" : upcoming ? "Next seven days" : "Today’s schedule"}</h2>
-          <p>{history ? "Taken, skipped and missed doses" : upcoming ? humanTimeZone(active.time_zone) : formatDay(today.date, { dateStyle: "full" })}</p></div></div>
+          <p>{history ? "Taken, skipped, missed and cancelled doses" : upcoming ? humanTimeZone(active.time_zone) : formatDay(today.date, { dateStyle: "full" })}</p></div></div>
         {shownDoses.length ? upcoming ? <UpcomingDoses doses={shownDoses} zone={active.time_zone} profile={active.id} />
           : <ul>{shownDoses.map((dose) => <DoseRow key={dose.id} dose={dose} profile={active.id} manage={canManage}
             displayZone={history ? undefined : active.time_zone} />)}</ul>

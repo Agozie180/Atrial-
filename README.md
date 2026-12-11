@@ -118,7 +118,7 @@ To apply new migrations to an existing local stack, run npx --yes supabase@2.122
 | CARE_FUND_EARN_ENABLED, CARE_FUND_EARN_PAUSE_DEPOSITS | Begin or pause new Earn deposits. Partial withdrawals and redemptions stay available subject to the chain and protocol. |
 | CARE_FUND_EARN_AUTO_APPROVALS, CARE_FUND_SEND_ENABLED | Enable per-asset opt-in approval prompts for future deposits and the user-signed external transfer flow. |
 | CARE_FUND_MAX_SOL_ATOMS, CARE_FUND_MAX_USDC_ATOMS, CARE_FUND_MAX_USDT_ATOMS | Per-wallet per-asset Earn position caps in smallest units. Defaults limit new positions to 0.25 SOL, 25 USDC and 25 USDT. |
-| ATRIAL_SUPPORT_EMAIL | Optional public support address. Contact otherwise links to the maintainer’s GitHub profile. |
+| ATRIAL_SUPPORT_EMAIL | Optional public support address shown alongside the maintainer’s X profile on Contact. |
 | E2E_BASE_URL, E2E_WALLET_ADDRESS | Optional Playwright overrides for the app and a funded public mainnet address. |
 | E2E_WEB_PUSH | Set to `1` to include the real browser push test. Requires Microsoft Edge and the configured reminder worker and VAPID keys. |
 

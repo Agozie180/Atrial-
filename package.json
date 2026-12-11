@@ -47,6 +47,10 @@
     "zod": "^4.6.7"
   },
   "overrides": {
+    "@anchor-lang/core": { "toml": "5.0.1" },
+    "@reown/appkit-wallet": { "zod": "4.6.7" },
+    "@solana/buffer-layout-utils": { "bigint-buffer": "npm:@layerzerolabs/bigint-buffer-shim@4.0.24" },
+    "@solana/web3.js": { "jayson": "5.1.0" },
     "viem": "2.58.10"
   },
   "devDependencies": {

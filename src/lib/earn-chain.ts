@@ -14,6 +14,7 @@ import { isWalletAddress } from "./portfolio";
 
 const genesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 const commitment = "confirmed";
+export const earnRpcTimeoutMs = 9_000;
 let verifiedRpc: { url: string; until: number; rpc: Promise<Connection> } | undefined;
 const mintKey = (asset: EarnAsset) => new PublicKey(assetInfo(asset).mint);
 export const associated = (owner: PublicKey, mint: PublicKey) => getAssociatedTokenAddressSync(mint, owner);
@@ -27,7 +28,7 @@ export async function mainnetRpc() {
   if (verifiedRpc?.url === url && verifiedRpc.until > Date.now()) return verifiedRpc.rpc;
   if (new URL(url).protocol !== "https:") throw new Error("Secure mainnet RPC required");
   const rpc = new Connection(url, { commitment, disableRetryOnRateLimit: true,
-    fetch: (input, init) => fetch(input, { ...init, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(9000) }),
+    fetch: (input, init) => fetch(input, { ...init, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(earnRpcTimeoutMs) }),
   });
   const check = rpc.getGenesisHash().then((value) => {
     if (value !== genesis) throw new Error("Solana mainnet RPC required");

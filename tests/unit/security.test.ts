@@ -5,6 +5,9 @@ import { isPushEndpoint } from "../../src/lib/push-endpoint";
 describe("request validation", () => {
   it("accepts known internal login destinations", () => {
     expect(safeNext("/care-fund")).toBe("/care-fund");
+    expect(safeNext("/appointments?new=1")).toBe("/appointments?new=1");
+    expect(safeNext("/tests?view=history&page=2")).toBe("/tests?view=history&page=2");
+    expect(safeNext("/care-fund/unknown?wallet=1")).toBe("/dashboard");
     expect(safeNext("//example.com")).toBe("/dashboard");
     expect(safeNext("/\\example.com")).toBe("/dashboard");
   });

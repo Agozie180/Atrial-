@@ -12,8 +12,9 @@ export function DoseRow({ dose, profile, manage, displayZone, heading: Heading =
   displayZone?: string;
   heading?: "h2" | "h3" | "h4";
 }) {
-  const canRecord = manage && dose.local_date <= localFields(dose.time_zone).date;
   const settled = dose.status === "taken" || dose.status === "skipped";
+  const canAct = manage && dose.local_date <= localFields(dose.time_zone).date &&
+    (settled ? dose.acted_at !== null : !dose.superseded);
   const time = displayZone ? formatClock(localFields(displayZone, dose.scheduled_at).time) : formatWhen(dose.scheduled_at, dose.time_zone);
   return <li className="dose-row">
     <IconTile icon={Pill} />
@@ -24,7 +25,7 @@ export function DoseRow({ dose, profile, manage, displayZone, heading: Heading =
     </div>
     <div className="row-meta">
       <Status status={dose.status} />
-      {canRecord && (!settled || dose.acted_at) && <ActionForm action={settled ? undoDose : recordDose}
+      {canAct && <ActionForm action={settled ? undoDose : recordDose}
         pendingLabel={settled ? "Undoing dose log…" : "Saving dose…"}>
         <input name="profile_id" type="hidden" value={profile} />
         <input name="dose_id" type="hidden" value={dose.id} />

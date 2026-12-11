@@ -9,7 +9,7 @@ import { ArrowDownUp, ArrowRight, ExternalLink, Landmark, LoaderCircle, RefreshC
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { GoalWithCare } from "@/lib/database.types";
 import type { EarnSnapshot } from "@/lib/earn";
-import { assets, estimatedMoney, goalCoverage, historicalGoalCoverage, historyWindow, mainnetChain, maxHistoryDays, money, percent, unitPrice,
+import { assets, estimatedMoney, expirePortfolioQuotes, goalCoverage, historicalGoalCoverage, historyWindow, mainnetChain, maxHistoryDays, money, nextQuoteExpiry, percent, unitPrice,
   type Duration, type Holding, type Portfolio } from "@/lib/portfolio";
 import { formatDay, formatWhen } from "@/lib/schedule";
 import type { WalletBrowseLink } from "@/lib/wallet-links";
@@ -203,6 +203,33 @@ export function CareFund({ goals, browseLinks, embeddedAddress, earn }: {
   const activeResult = result?.key === requestKey ? result : null;
   const portfolio = activeResult?.portfolio;
   const pending = Boolean(requestKey && !activeResult);
+
+  useEffect(() => {
+    if (!portfolio) return;
+    const expiresAt = nextQuoteExpiry(portfolio.holdings);
+    if (expiresAt === null) return;
+    let timer: number;
+
+    const updateValuation = () => {
+      window.clearTimeout(timer);
+      const now = Date.now();
+      if (now < expiresAt) {
+        timer = window.setTimeout(updateValuation, expiresAt - now);
+        return;
+      }
+      setResult((current) => current?.portfolio === portfolio
+        ? { ...current, portfolio: expirePortfolioQuotes(portfolio, now) } : current);
+    };
+
+    timer = window.setTimeout(updateValuation, Math.max(0, expiresAt - Date.now()));
+    window.addEventListener("focus", updateValuation);
+    document.addEventListener("visibilitychange", updateValuation);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", updateValuation);
+      document.removeEventListener("visibilitychange", updateValuation);
+    };
+  }, [portfolio]);
 
   useEffect(() => {
     if (!wallet) return;

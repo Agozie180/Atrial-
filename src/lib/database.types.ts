@@ -62,7 +62,8 @@ export type Dose = {
   name: string;
   dosage: string;
   instructions: string | null;
-  status: "pending" | "taken" | "skipped" | "missed";
+  status: "pending" | "taken" | "skipped" | "missed" | "cancelled";
+  superseded: boolean;
   acted_at: string | null;
   actor_id: string | null;
 };
@@ -162,7 +163,7 @@ export type PushDelivery = {
 export type EarnAsset = "SOL" | "USDC" | "USDT" | "JUP";
 export type EarnAction = "deposit" | "withdraw" | "redeem" | "send";
 export type EarnStatus = "prepared" | "pending" | "confirmed" | "failed" | "expired" | "cancelled";
-export type EarnFailure = "chain-rejected" | "blockhash-expired" | "wallet-cancelled" | "accounting-unavailable";
+export type EarnFailure = "chain-rejected" | "preflight-rejected" | "blockhash-expired" | "wallet-cancelled" | "accounting-unavailable";
 export type EarnPreference = {
   user_id: string; wallet: string; asset: Exclude<EarnAsset, "JUP">; goal_id: string | null;
   opted_in_at: string; auto_since_slot: number | null;

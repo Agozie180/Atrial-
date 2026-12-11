@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { type ActionState, invalid } from "@/lib/action-state";
 import { appointmentSchema, fields, id, medicationSchema, recordSchema, testSchema } from "@/lib/validation";
 import { canonicalTimeZone, instantFromLocal } from "@/lib/schedule";
-import { workspace } from "@/lib/session";
+import { workspace, WorkspaceUnavailableError } from "@/lib/session";
 
 const writeError = { error: "We couldn’t save this change. Check your access and try again." };
 const profileError = { error: "Switch to the profile for this form and try again." };
@@ -23,8 +23,13 @@ function changedInstant(input: ScheduleFields, entry: string | null, original: O
 }
 
 async function editContext(form: FormData) {
-  const context = await workspace();
-  return context.canManage && context.active.id === form.get("profile_id") ? context : null;
+  try {
+    const context = await workspace();
+    return context.canManage && context.active.id === form.get("profile_id") ? context : profileError;
+  } catch (error) {
+    if (!(error instanceof WorkspaceUnavailableError)) throw error;
+    return { error: "Atrial couldn’t reach your care workspace. Try again shortly." };
+  }
 }
 
 function entryId(form: FormData) {
@@ -47,7 +52,7 @@ export async function saveMedication(_: ActionState, form: FormData): Promise<Ac
   const entry = entryId(form);
   if (!entry.success) return writeError;
   const ctx = await editContext(form);
-  if (!ctx) return profileError;
+  if ("error" in ctx) return ctx;
   const table = ctx.supabase.from("medications");
   const query = entry.data
     ? table.update(input.data).eq("id", entry.data).eq("care_profile_id", ctx.active.id).is("archived_at", null)
@@ -60,7 +65,8 @@ export async function saveMedication(_: ActionState, form: FormData): Promise<Ac
 export async function archiveMedication(_: ActionState, form: FormData): Promise<ActionState> {
   const ctx = await editContext(form);
   const entry = id.safeParse(form.get("id"));
-  if (!ctx || !entry.success) return profileError;
+  if ("error" in ctx) return ctx;
+  if (!entry.success) return profileError;
   const result = await ctx.supabase.from("medications").update({ archived_at: new Date().toISOString() })
     .eq("id", entry.data).eq("care_profile_id", ctx.active.id).is("archived_at", null).select("id").maybeSingle();
   if (result.error || !result.data) return writeError;
@@ -69,7 +75,7 @@ export async function archiveMedication(_: ActionState, form: FormData): Promise
 
 export async function recordDose(_: ActionState, form: FormData): Promise<ActionState> {
   const ctx = await editContext(form);
-  if (!ctx) return profileError;
+  if ("error" in ctx) return ctx;
   const input = z.object({ dose_id: id, outcome: z.enum(["taken", "skipped"]) }).safeParse(fields(form, ["dose_id", "outcome"]));
   if (!input.success) return invalid(input.error);
   const { error } = await ctx.supabase.rpc("record_dose", input.data);
@@ -81,7 +87,7 @@ export async function recordDose(_: ActionState, form: FormData): Promise<Action
 
 export async function undoDose(_: ActionState, form: FormData): Promise<ActionState> {
   const ctx = await editContext(form);
-  if (!ctx) return profileError;
+  if ("error" in ctx) return ctx;
   const input = z.object({ dose_id: id, expected_status: z.enum(["taken", "skipped"]),
     expected_acted_at: z.iso.datetime({ offset: true }) })
     .safeParse(fields(form, ["dose_id", "expected_status", "expected_acted_at"]));
@@ -99,7 +105,7 @@ export async function saveAppointment(original: OriginalSchedule, _: ActionState
   const entry = entryId(form);
   if (!entry.success) return writeError;
   const ctx = await editContext(form);
-  if (!ctx) return profileError;
+  if ("error" in ctx) return ctx;
   const { time_zone, follow_up_to, purpose, hospital, doctor, address, notes, reminder_minutes } = input.data;
   const scheduled_at = changedInstant(input.data, entry.data, original);
   const data = { purpose, hospital, doctor, address, notes, reminder_minutes, ...(scheduled_at && { time_zone, scheduled_at }) };
@@ -126,7 +132,7 @@ export async function saveTest(original: OriginalSchedule, _: ActionState, form:
   const entry = entryId(form);
   if (!entry.success) return writeError;
   const ctx = await editContext(form);
-  if (!ctx) return profileError;
+  if ("error" in ctx) return ctx;
   const { time_zone, name, laboratory, notes, reminder_minutes, result_notes } = input.data;
   const scheduled_at = changedInstant(input.data, entry.data, original);
   const data = { name, laboratory, notes, reminder_minutes, ...(scheduled_at && { time_zone, scheduled_at }) };
@@ -145,7 +151,7 @@ export async function setVisitStatus(_: ActionState, form: FormData): Promise<Ac
     .safeParse(fields(form, ["id", "kind", "status"]));
   if (!input.success) return invalid(input.error);
   const ctx = await editContext(form);
-  if (!ctx) return profileError;
+  if ("error" in ctx) return ctx;
   const { kind, status } = input.data;
   const table = ctx.supabase.from(kind === "appointment" ? "appointments" : "medical_tests");
   const result = await table.update({ status }).eq("id", input.data.id).eq("care_profile_id", ctx.active.id)
@@ -161,7 +167,7 @@ export async function saveRecord(original: OriginalSchedule, _: ActionState, for
   const entry = entryId(form);
   if (!entry.success) return writeError;
   const ctx = await editContext(form);
-  if (!ctx) return profileError;
+  if ("error" in ctx) return ctx;
   const { time_zone, title, notes, category } = input.data;
   const happened_at = changedInstant(input.data, entry.data, original);
   const data = { title, notes, category, ...(happened_at && { time_zone, happened_at }) };
@@ -177,7 +183,8 @@ export async function saveRecord(original: OriginalSchedule, _: ActionState, for
 export async function deleteRecord(_: ActionState, form: FormData): Promise<ActionState> {
   const ctx = await editContext(form);
   const entry = id.safeParse(form.get("id"));
-  if (!ctx || !entry.success) return profileError;
+  if ("error" in ctx) return ctx;
+  if (!entry.success) return profileError;
   const result = await ctx.supabase.from("health_records").delete().eq("id", entry.data)
     .eq("care_profile_id", ctx.active.id).select("id").maybeSingle();
   if (result.error || !result.data) return writeError;

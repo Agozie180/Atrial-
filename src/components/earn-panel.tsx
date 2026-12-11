@@ -245,7 +245,9 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
         <dt>Network fee</dt><dd>{format(review.feeLamports, "SOL")}</dd>
         <dt>Minimum native SOL</dt><dd>{format(review.minimumSol, "SOL")} includes the fee, applicable rent and required balance</dd>
       </dl>
-      {!demo && review.signature && <a className="text-link" href={explorer(review.signature)} target="_blank" rel="noreferrer">View on Solana Explorer <ExternalLink size={14} /></a>}
+      {!demo && review.signature && review.failure !== "preflight-rejected" &&
+        <a className="text-link" href={explorer(review.signature)} target="_blank" rel="noreferrer">View on Solana Explorer <ExternalLink size={14} /></a>}
+      {review.failure === "preflight-rejected" && <p className="small muted">Solana rejected the transaction during simulation. Refresh your balances and review a new transaction.</p>}
       {review.failure === "accounting-unavailable" && <p className="small muted">Solana confirmed the transaction. The app couldn’t reconcile its accounting details.</p>}
       {review.status === "prepared" && <div className="wallet-controls">
         <button type="button" className="button primary small-button" disabled={busy} onClick={() => approve(review)}>{demo ? "Approve simulation" : "Approve in Privy"}</button>

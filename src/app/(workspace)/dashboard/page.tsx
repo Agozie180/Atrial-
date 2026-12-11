@@ -10,6 +10,7 @@ import { dayBounds, formatDay, formatWhen, humanTimeZone, localFields } from "@/
 import { refreshDoses, workspace } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Overview" };
+const upcomingLimit = 4;
 
 export default async function Dashboard() {
   const ctx = await workspace();
@@ -18,11 +19,11 @@ export default async function Dashboard() {
   const now = new Date().toISOString();
   await refreshDoses(supabase, active.id);
   const [doses, visits, tests, activity, completed, reminders, goals] = await Promise.all([
-    dosesFor(ctx).gte("scheduled_at", day.start).lt("scheduled_at", day.end).order("scheduled_at").order("id"),
+    dosesFor(ctx).eq("superseded", false).gte("scheduled_at", day.start).lt("scheduled_at", day.end).order("scheduled_at").order("id"),
     supabase.from("appointments").select("*", { count: "exact" }).eq("care_profile_id", active.id)
-      .eq("status", "scheduled").gte("scheduled_at", now).order("scheduled_at").limit(3),
+      .eq("status", "scheduled").gte("scheduled_at", now).order("scheduled_at").order("id").limit(upcomingLimit),
     supabase.from("medical_tests").select("*", { count: "exact" }).eq("care_profile_id", active.id)
-      .eq("status", "scheduled").gte("scheduled_at", now).order("scheduled_at").limit(3),
+      .eq("status", "scheduled").gte("scheduled_at", now).order("scheduled_at").order("id").limit(upcomingLimit),
     supabase.from("health_timeline").select("*").eq("care_profile_id", active.id).order("event_at", { ascending: false }).order("id").limit(5),
     supabase.from("health_timeline").select("id", { head: true, count: "exact" }).eq("care_profile_id", active.id)
       .in("status", ["completed", "taken"]).gte("event_at", day.start).lt("event_at", day.end),
@@ -37,7 +38,7 @@ export default async function Dashboard() {
       zone: visit.time_zone, href: visitHref("appointment", visit.id), icon: CalendarDays, tone: "sky" })),
     ...tests.data.map((test) => ({ id: test.id, name: test.name, site: test.laboratory, time: test.scheduled_at,
       zone: test.time_zone, href: visitHref("test", test.id), icon: FlaskConical, tone: "lilac" })),
-  ].sort((a, b) => Date.parse(a.time) - Date.parse(b.time)).slice(0, 4);
+  ].sort((a, b) => Date.parse(a.time) - Date.parse(b.time)).slice(0, upcomingLimit);
   const stats = [
     { label: "Doses today", value: doses.data.length, icon: Pill, tone: "mint", href: "/medications" },
     { label: "Upcoming appointments", value: visits.count ?? 0, icon: CalendarDays, tone: "sky", href: "/appointments" },

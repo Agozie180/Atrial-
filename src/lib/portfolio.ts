@@ -77,12 +77,30 @@ export function valueHoldings(
     const price = now === undefined ? quote?.price ?? null : freshPrice(quote, now);
     return { asset, amount, market: quote, valueUsd: price === null ? null : Number(amount) * price };
   });
+  return summarizeHoldings(holdings);
+}
+
+function summarizeHoldings(holdings: Holding[]) {
   const pricedSubtotalUsd = holdings.reduce((total, holding) => total + (holding.valueUsd ?? 0), 0);
   const estimatedUsd = holdings.every((holding) => holding.valueUsd !== null) ? pricedSubtotalUsd : null;
   const quoteTimes = holdings.map(({ market }) => Date.parse(market?.updatedAt ?? ""));
   const oldestPriceAt = estimatedUsd !== null && holdings.length > 0 && quoteTimes.every(Number.isFinite)
     ? new Date(Math.min(...quoteTimes)).toISOString() : null;
   return { holdings, pricedSubtotalUsd, estimatedUsd, oldestPriceAt };
+}
+
+export function nextQuoteExpiry(holdings: Holding[]) {
+  const expiries = holdings.flatMap(({ market, valueUsd }) =>
+    valueUsd === null || !market?.updatedAt ? [] : [Date.parse(market.updatedAt) + quoteMaxAgeMs + 1],
+  ).filter(Number.isFinite);
+  return expiries.length ? Math.min(...expiries) : null;
+}
+
+export function expirePortfolioQuotes(portfolio: Portfolio, now: number): Portfolio {
+  const holdings = portfolio.holdings.map((holding) =>
+    holding.valueUsd !== null && freshPrice(holding.market, now) === null
+      ? { ...holding, valueUsd: null } : holding);
+  return { ...portfolio, ...summarizeHoldings(holdings) };
 }
 
 export function historicalValues(

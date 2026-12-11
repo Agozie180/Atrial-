@@ -4,14 +4,14 @@ import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import type { Database } from "@/lib/database.types";
 import { activeProfileCookie } from "@/lib/auth-paths";
-import { supabaseConfig } from "./config";
+import { fetchSupabase, supabaseConfig } from "./config";
 
 export async function createSupabase() {
   const config = supabaseConfig();
   if (!config) return null;
   const cookieStore = await cookies();
   return createServerClient<Database>(config.url, config.key, {
-    global: { fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }) },
+    global: { fetch: fetchSupabase },
     cookies: {
       getAll: () => cookieStore.getAll(),
       setAll: (values) => {

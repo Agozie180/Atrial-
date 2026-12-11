@@ -8,8 +8,9 @@ export function isWorkspacePath(path: string) {
 }
 
 export function safeNext(candidate: unknown, fallback = "/dashboard") {
-  if (typeof candidate !== "string") return fallback;
-  return isWorkspacePath(candidate) ||
+  if (typeof candidate !== "string" || /\p{Cc}/u.test(candidate)) return fallback;
+  const [pathname] = candidate.split(/[?#]/, 1);
+  return isWorkspacePath(pathname) ||
     /^\/invite\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(candidate) ? candidate : fallback;
 }
 

@@ -17,7 +17,8 @@ export function MedicationForm({ medication, profile, timeZoneField, today }: {
   const [frequency, setFrequency] = useState<Medication["frequency"]>(medication?.frequency ?? "daily");
   const [times, setTimes] = useState((medication?.dose_times ?? ["08:00"]).map((value, index) => ({ id: index, initial: value.slice(0, 5) })));
   const [nextId, setNextId] = useState(times.length);
-  return <ActionForm action={saveMedication} className="stack-form" submit={medication ? "Save medication" : "Add medication"}>
+  return <ActionForm action={saveMedication} className="stack-form" pendingLabel="Saving medication…"
+    submit={medication ? "Save medication" : "Add medication"}>
     <input type="hidden" name="profile_id" value={profile} />
     {medication && <input type="hidden" name="id" value={medication.id} />}
     <div className="form-grid">

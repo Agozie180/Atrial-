@@ -8,8 +8,8 @@ export default function Contact() {
   return <>
     <h1>Contact</h1>
     <p>For help with Atrial or questions about your data, contact the project maintainer.</p>
-    {inbox.success ? <p><a className="text-link" href={"mailto:" + inbox.data}>{inbox.data}</a></p> :
-      <p><a className="text-link" href="https://github.com/Agozie180" rel="noreferrer">Atrial maintainer on GitHub</a></p>}
+    <p><a className="text-link" href="https://x.com/chiagozie50" rel="noreferrer">Contact on X</a></p>
+    {inbox.success && <p><a className="text-link" href={"mailto:" + inbox.data}>{inbox.data}</a></p>}
     <p>Keep health records, wallet recovery information and verification codes out of support messages and public issues.</p>
   </>;
 }

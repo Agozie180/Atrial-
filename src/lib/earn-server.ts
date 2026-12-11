@@ -1,10 +1,10 @@
 import "server-only";
-import { PublicKey, type Connection } from "@solana/web3.js";
+import { PublicKey, SendTransactionError, type Connection } from "@solana/web3.js";
 import { spotQuotes } from "./care-fund-server";
 import type { EarnAction, EarnAsset, EarnDeposit, EarnPreference, EarnTransaction } from "./database.types";
 import { assetInfo, earnAssets, earningsFor, earnFlags, recentApy, receiptMints, transactionState,
   type EarnReview, type EarnSnapshot, type LendingAsset } from "./earn";
-import { actualMovement, associated, EarnRequestError, launchCap, lendPool, mainnetRpc, prepareOnChain, tokenDelta, validSignedTransaction, walletView } from "./earn-chain";
+import { actualMovement, associated, earnRpcTimeoutMs, EarnRequestError, launchCap, lendPool, mainnetRpc, prepareOnChain, tokenDelta, validSignedTransaction, walletView } from "./earn-chain";
 import { decimalAmount, freshPrice } from "./portfolio";
 import { verifiedEmbeddedWallet } from "./privy/server";
 import type { requireSession } from "./session";
@@ -40,11 +40,22 @@ async function getTransaction(ctx: Context, id: string) {
   return data;
 }
 
-async function updateTransaction(ctx: Context, row: EarnTransaction, patch: Partial<EarnTransaction>) {
+async function replaceTransaction(ctx: Context, row: EarnTransaction, patch: Partial<EarnTransaction>) {
   const { data, error } = await ctx.service.from("earn_transactions").update({ ...patch, updated_at: new Date().toISOString() })
-    .eq("user_id", ctx.userId).eq("wallet", ctx.wallet).eq("id", row.id).eq("status", row.status).select("*").maybeSingle();
+    .eq("user_id", ctx.userId).eq("wallet", ctx.wallet).eq("id", row.id).eq("status", row.status)
+    .eq("updated_at", row.updated_at).select("*").maybeSingle();
   if (error) throw new Error("Transaction ledger update unavailable");
-  return data ?? await getTransaction(ctx, row.id) ?? row;
+  return data;
+}
+
+async function updateTransaction(ctx: Context, row: EarnTransaction, patch: Partial<EarnTransaction>) {
+  return await replaceTransaction(ctx, row, patch) ?? await getTransaction(ctx, row.id) ?? row;
+}
+
+function rejectedByPreflight(error: unknown) {
+  if (!(error instanceof SendTransactionError)) return false;
+  const { message } = error.transactionError;
+  return /^Transaction simulation failed\b/i.test(message) && !/\balready(?: been)? ?processed\b/i.test(message);
 }
 
 async function reconcile(ctx: Context, row: EarnTransaction) {
@@ -242,10 +253,24 @@ export async function submitEarn(ctx: Context, id: string, signed: string) {
   const signedTransaction = validSignedTransaction(row.unsigned_transaction, signed, ctx.wallet);
   if (!signedTransaction) throw new EarnRequestError("Wallet signature could not be verified. Review the transaction again.");
   row = await reconcile(ctx, row);
-  if (row.status === "prepared") row = await updateTransaction(ctx, row, { status: "pending", signature: signedTransaction.signature });
+  const firstSubmission = row.status === "prepared";
+  if (firstSubmission) {
+    const claimed = await replaceTransaction(ctx, row, { status: "pending", signature: signedTransaction.signature });
+    if (!claimed) return review(await getTransaction(ctx, id) ?? row);
+    row = claimed;
+  } else if (Date.now() - Date.parse(row.updated_at) < earnRpcTimeoutMs + 3_000) {
+    return review(row);
+  }
   if (row.status !== "pending" || row.signature !== signedTransaction.signature) return review(row);
   // The signature is persisted before submission. Re-sends use the identical wire bytes and signature.
-  await ctx.rpc.sendRawTransaction(signedTransaction.bytes, { maxRetries: 3, preflightCommitment: "confirmed" }).catch(() => undefined);
+  try {
+    await ctx.rpc.sendRawTransaction(signedTransaction.bytes, { maxRetries: 3, preflightCommitment: "confirmed" });
+  } catch (error) {
+    // A repeat or an ambiguous RPC error may refer to a transaction already submitted.
+    if (firstSubmission && rejectedByPreflight(error)) {
+      row = await updateTransaction(ctx, row, { status: "failed", failure: "preflight-rejected" });
+    }
+  }
   return review(row);
 }
 

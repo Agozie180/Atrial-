@@ -5,7 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import { internalAccountDomain } from "../../src/lib/auth-paths";
 import type { Database } from "../../src/lib/database.types";
 import { dayBounds, formatDay, localFields } from "../../src/lib/schedule";
-import { assets, type Portfolio } from "../../src/lib/portfolio";
+import { assets, valueHoldings, type Portfolio } from "../../src/lib/portfolio";
 
 const testEmail = () => "atrial-" + randomUUID().slice(0, 12) + "@example.test";
 const zone = "Africa/Lagos";
@@ -92,6 +92,11 @@ test("public entry points are responsive and private routes require authenticati
   await expect(page).toHaveURL(/\/sign-in/);
   await page.goto("/notifications");
   await expect(page).toHaveURL(/\/sign-in\?next=%2Fnotifications$/);
+  const editor = "/appointments?new=1";
+  await page.goto(editor);
+  expect(new URL(page.url()).searchParams.get("next")).toBe(editor);
+  await page.goto("/contact");
+  await expect(page.getByRole("link", { name: "Contact on X", exact: true })).toHaveAttribute("href", "https://x.com/chiagozie50");
   const denied = await page.request.post("/api/care-fund/portfolio", {
     headers: { Origin: baseURL! }, data: { address: "Vote111111111111111111111111111111111111111", days: 30 },
   });
@@ -425,6 +430,64 @@ test("upcoming medication dates follow the saved interval and treatment end date
   await expect(schedule.getByRole("listitem")).toHaveCount(2);
 });
 
+test("undo leaves an archived dose in history and out of the active schedule", async ({ page }) => {
+  const user = await createAccount("Archived dose account");
+  const now = new Date().toISOString();
+  const future = new Date(Date.now() + 45 * 60_000).toISOString();
+  const timeZone = [zone, "America/Los_Angeles"].find((candidate) =>
+    localFields(candidate, now).date === localFields(candidate, future).date)!;
+  const { date, time } = localFields(timeZone, future);
+  const profile = await admin().from("care_profiles").update({ time_zone: timeZone }).eq("owner_id", user.id).select("id").single();
+  if (profile.error) throw profile.error;
+  const plan = await admin().from("medications").insert({
+    care_profile_id: profile.data.id, name: "Archive fixture", dosage: "1 example dose",
+    start_date: date, dose_times: [time], time_zone: timeZone,
+  }).select("id").single();
+  if (plan.error) throw plan.error;
+
+  await signIn(page, user.email);
+  await page.goto("/medications");
+  await page.getByRole("button", { name: "Skip Archive fixture dose" }).click();
+  await expect(page.getByRole("button", { name: "Undo Archive fixture dose log" })).toBeVisible();
+  await page.goto("/medications?edit=" + plan.data.id);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Archive medication" }).click();
+  await expect(page.getByText(/Medication archived/)).toBeVisible();
+  await page.getByRole("link", { name: "Dose history", exact: true }).click();
+  await page.getByRole("button", { name: "Undo Archive fixture dose log" }).click();
+  const history = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Archive fixture" }) });
+  await expect(history).toContainText("Cancelled");
+  await expect(history.getByRole("button")).toHaveCount(0);
+  await page.getByRole("link", { name: "Today", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Archive fixture" })).toHaveCount(0);
+});
+
+test("overview shows the four earliest care events across visits and tests", async ({ page }) => {
+  const user = await createAccount("Upcoming care account");
+  const profile = await admin().from("care_profiles").select("id").eq("owner_id", user.id).single();
+  if (profile.error) throw profile.error;
+  const at = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+  const visits = [1, 2, 3, 4].map((index) => ({
+    care_profile_id: profile.data.id, purpose: "Upcoming visit " + index, hospital: "Example clinic",
+    scheduled_at: at(index), time_zone: zone,
+  }));
+  const appointments = await admin().from("appointments").insert(visits);
+  if (appointments.error) throw appointments.error;
+  const lab = await admin().from("medical_tests").insert({
+    care_profile_id: profile.data.id, name: "Later test", laboratory: "Example lab", scheduled_at: at(6), time_zone: zone,
+  });
+  if (lab.error) throw lab.error;
+
+  await signIn(page, user.email);
+  const rows = page.locator(".upcoming-list").filter({ hasText: "Upcoming visit 1" }).locator("li");
+  await expect(rows).toHaveCount(4);
+  await expect(rows).toContainText(visits.map(({ purpose }) => purpose));
+  const editor = "/appointments?new=1";
+  await page.goto("/sign-in?next=" + encodeURIComponent(editor));
+  await expect(page).toHaveURL(new URL(editor, page.url()).href);
+  await expect(page.getByLabel("Appointment purpose")).toBeVisible();
+});
+
 test("caregiver invitation, scoped viewing and revocation work through the browser", async ({ page, browser, baseURL }) => {
   const owner = await createAccount("Maya Okafor");
   const viewer = await createAccount("Jordan Lee");
@@ -545,10 +608,16 @@ test("Receive shows full address, reports clipboard results and checks confirmed
     });
   }, address);
   let increased = false;
+  let quoteAt: number | null = null;
   await page.route("**/api/care-fund/portfolio", async (route) => {
     const now = new Date().toISOString();
-    if (route.request().postDataJSON().days) await route.fulfill({ json: { holdings: [], estimatedUsd: 0,
-      pricedSubtotalUsd: 0, oldestPriceAt: null, asOf: now, history: [], historyStatus: "empty" } satisfies Portfolio });
+    if (route.request().postDataJSON().days) {
+      const valuation = quoteAt === null ? valueHoldings([], new Map()) : valueHoldings([{ asset: assets[1], amount: "2" }],
+        new Map([[assets[1].id, { name: "USDC", price: 1, change24h: null, marketCap: null,
+          updatedAt: new Date(quoteAt - 14 * 60_000).toISOString() }]]), quoteAt);
+      await route.fulfill({ json: { ...valuation, asOf: now, history: [],
+        historyStatus: quoteAt === null ? "empty" : "unavailable" } satisfies Portfolio });
+    }
     else await route.fulfill({ json: { holdings: increased ? [{ asset: assets[1], amount: "2" }] : [], asOf: now } });
   });
   await signIn(page, user.email);
@@ -592,6 +661,13 @@ test("Receive shows full address, reports clipboard results and checks confirmed
   increased = true;
   await dialog.getByRole("button", { name: "Refresh confirmed balances" }).click();
   await expect(dialog.getByText("Confirmed balance increased for USDC.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  quoteAt = Date.now();
+  await page.clock.install({ time: quoteAt });
+  await page.getByRole("button", { name: "Refresh balances", exact: true }).click();
+  await expect(page.locator(".portfolio-value")).toHaveText("$2.00");
+  await page.clock.fastForward(2 * 60_000);
+  await expect(page.locator(".portfolio-value")).toHaveText("Price incomplete");
 });
 
 test("judges can opt in, approve simulated Earn, partially redeem and see a simulated failure without signing in", async ({ page }) => {
