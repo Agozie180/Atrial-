@@ -2,15 +2,15 @@
 
 **Your health. Your schedule. Your peace of mind.**
 
-[![Open the live app](https://img.shields.io/badge/Live_app-Atrial-237658?style=flat-square)](https://atrial-6j5s.vercel.app/)
-[![Solana mainnet](https://img.shields.io/badge/Solana-Mainnet-6942DD?style=flat-square&logo=solana&logoColor=white)](https://solana.com/docs)
-[![CoinGecko API](https://img.shields.io/badge/CoinGecko-API-42782B?style=flat-square&logo=coingecko&logoColor=white)](https://www.coingecko.com/)
-[![Supabase](https://img.shields.io/badge/Supabase-Auth_%26_Postgres-176946?style=flat-square&logo=supabase&logoColor=white)](https://supabase.com/docs)
-[![MIT license](https://img.shields.io/badge/License-MIT-415752?style=flat-square)](LICENSE)
+[![Open the live app](https://img.shields.io/badge/Live_app-Atrial-E10600?style=flat-square)](https://atrial-6j5s.vercel.app/)
+[![Solana mainnet](https://img.shields.io/badge/Solana-Mainnet-0A0A0A?style=flat-square&logo=solana&logoColor=white)](https://solana.com/developers/docs)
+[![CoinGecko API](https://img.shields.io/badge/CoinGecko-API-0A0A0A?style=flat-square&logo=coingecko&logoColor=white)](https://docs.coingecko.com/)
+[![Supabase](https://img.shields.io/badge/Supabase-Auth_%26_Postgres-0A0A0A?style=flat-square&logo=supabase&logoColor=white)](https://supabase.com/docs)
+[![MIT license](https://img.shields.io/badge/License-MIT-0A0A0A?style=flat-square)](LICENSE)
 
 Atrial brings medications, appointments, lab tests, care history and family care into one private workspace. **Care Fund is a core feature of Atrial.** Turn the cost of an upcoming visit or test into a savings goal, record what you’ve saved and see what’s left on your personal dashboard. [Long Tail Consumer Apps hackathon](https://superteam.fun/earn/listing/long-tail-consumer-apps-with-coingecko-data/) · [Open Atrial](https://atrial-6j5s.vercel.app/)
 
-The **judge demo** is available from the home and sign-in screens. It uses sample healthcare records and a local Earn simulation with example rates. It requires no wallet or account.
+The **judge demo** is available from the home and sign-in screens. It uses sample healthcare records and a local Earn simulation with example rates. It requires no wallet or account. [Open the demo](https://atrial-6j5s.vercel.app/demo) · [Judge guide](judge.md) · [Solana mainnet walkthrough](judge.md#run-atrial-on-solana-mainnet)
 
 ## Atrial in action
 
@@ -22,7 +22,7 @@ The **judge demo** is available from the home and sign-in screens. It uses sampl
 
 ![A user opens Plan cost on a scheduled appointment and saves a linked goal in Care Fund](docs/media/plan-care-expense.gif)
 
-**Check wallet coverage before the visit.** Connect a wallet to see its current shortfall and compare coverage across historical market prices. The recording uses a public Solana address, live CoinGecko data and sample care records.
+**Check wallet coverage before the visit.** Connect a wallet to compare its value with a goal and see how coverage changes across historical prices. The recording shows sample care records, a public Solana address and CoinGecko prices captured on 11 December 2026.
 
 ![Care Fund shows confirmed holdings, CoinGecko price time, goal coverage and a changing history range](docs/media/care-fund-market-history.gif)
 
@@ -39,7 +39,7 @@ The **judge demo** is available from the home and sign-in screens. It uses sampl
 | **Appointments** | Save hospital, doctor, location and visit details. Schedule a reminder, record completion and link a later follow-up to the original appointment. |
 | **Medical tests** | Schedule labs, save preparation and result notes, mark completion and review past tests. |
 | **Health timeline** | Filter a chronological history of healthcare activity and add dated care notes, symptoms, diagnoses and procedures. |
-| **Family care** | Create separate dependant profiles with their own time zones. Invite a specific email address to view or manage care. |
+| **Family care** | Create separate dependant profiles with their own time zones. Copy an invitation link for the caregiver’s email address and grant view or manage access. |
 | **Notifications** | Read reminders in the app, open the original dose, plan, visit or test, and enable Web Push on a supported device. |
 | **Settings** | Set your personal time zone, manage sign-in methods, copy or scan the embedded wallet address, export owned Atrial records, remove the Atrial account, and open Privy’s wallet export dialog. |
 | **Care Fund** | Plan a visit or test, record savings and compare confirmed on-chain holdings. Receive SOL, USDC, USDT or JUP at your Solana address. With Earn enabled, opt in to variable yield through Jupiter Lend with eligible assets in your Atrial wallet. |
@@ -52,6 +52,8 @@ A caregiver who has a lab estimate can check how much of the bill their supporte
 - **Historical coverage.** Atrial requests `GET /coins/{id}/market_chart` with `days=91` for each supported asset held to obtain daily samples. It values today’s quantities at those daily prices over the last 7, 30 or 90 completed UTC days. For a linked care goal, the selected window shows how many priced days would have covered the target and the largest shortfall. The same wallet estimate is compared with each goal independently. [CoinGecko market chart](https://docs.coingecko.com/reference/coins-id-market-chart)
 - **Missing data.** Atrial shows confirmed balances and the priced subtotal when a spot quote is missing or older than 15 minutes. It withholds full coverage until all supported holdings have a recent price and skips chart dates with incomplete quotes. Keys stay on the server. Market responses are cached by query, and linked attribution appears alongside market values, charts and coverage. [CoinGecko attribution guide](https://brand.coingecko.com/resources/attribution-guide)
 
+If CoinGecko reports that a key belongs to the other tier, Atrial retries against that tier’s endpoint. In Demo mode, a `401` from the Demo endpoint can trigger a retry against the public endpoint without the key. Set `COINGECKO_API_TIER` to match the key issued for your project.
+
 The application calls the REST API. The **CoinGecko Docs MCP** and **Agent Skill** were used to check plan access and daily chart rules. The **CoinGecko Data MCP** independently cross-checked live USD spot quotes for all four supported assets and the daily SOL samples. [Docs MCP](https://docs.coingecko.com/ai-integration/docs-mcp) · [Agent Skill](https://docs.coingecko.com/ai-integration/agent-skill) · [Data MCP](https://docs.coingecko.com/ai-integration/mcp-server)
 
 ### Configure the hackathon Analyst key
@@ -60,19 +62,19 @@ Registered builders can request complimentary Analyst access by **12 December 20
 
 ## How Solana is used
 
-- **Wallet connection.** Atrial uses a user-owned embedded Solana wallet from Privy. Settings offers wallet creation when additional setup is needed after sign-in. Comparing any compatible wallet is optional and read-only. Wallet Standard discovers Phantom, Solflare and other compatible wallets. Sign-in uses a signed challenge to prove ownership. From Receive, copy the full address or scan its QR code and refresh confirmed balances. [Privy wallet sign-in](https://docs.privy.io/authentication/user-authentication/login-methods/wallet) · [Wallet Standard](https://github.com/wallet-standard/wallet-standard)
-- **On-chain balances.** The server checks that the configured RPC is Solana mainnet, reads confirmed SOL with `getBalance` and retrieves SPL balances with `getTokenAccountsByOwner`. Exact Solana mint addresses map USDC, USDT, JUP and wrapped SOL to their price IDs. Native and wrapped SOL are summed for valuation. Care Fund sends asset IDs to CoinGecko while Solana RPC handles the public wallet address. [Solana RPC](https://solana.com/docs/rpc)
-- **On phones.** Open Care Fund in the wallet’s in-app browser using **Open in Phantom** or **Open in Solflare** when offered. Sign in there and connect the wallet. [Phantom browse link](https://docs.phantom.com/phantom-deeplinks/other-methods/browse) · [Solflare browse link](https://docs.solflare.com/solflare/technical/deeplinks/other-methods/browse)
+- **Wallet connection.** **Get started → Connect with wallet** opens Privy’s Solana wallet picker. Wallet sign-in uses a signed challenge to verify ownership. In the signed-in workspace, Care Fund uses Wallet Standard for an optional, read-only comparison with Phantom, Solflare or another compatible wallet. Atrial can also provide a user-owned embedded Solana wallet through Privy. Open **Receive** to copy its full address or scan the QR code. [Privy wallet sign-in](https://docs.privy.io/authentication/user-authentication/login-methods/wallet) · [Wallet Standard](https://github.com/wallet-standard/wallet-standard)
+- **On-chain balances.** The server checks that the configured RPC is Solana mainnet, reads confirmed SOL with `getBalance` and retrieves SPL balances with `getTokenAccountsByOwner`. Exact Solana mint addresses map USDC, USDT, JUP and wrapped SOL to their price IDs. Native and wrapped SOL are summed for valuation. Care Fund sends asset IDs to CoinGecko while Solana RPC handles the public wallet address. [Solana RPC](https://solana.com/developers/docs/rpc)
+- **On phones.** In the hosted app, open Care Fund in the wallet’s in-app browser using **Open in Phantom** or **Open in Solflare** when offered. Sign in there and connect the wallet. [Phantom browse link](https://docs.phantom.com/phantom-deeplinks/other-methods/browse) · [Solflare browse link](https://docs.solflare.com/solflare/technical/deeplinks/other-methods/browse)
 
 ### Care Fund Earn
 
-When enabled, the embedded wallet can lend eligible SOL, USDC and USDT through Jupiter Lend. Each asset requires opt-in. Auto Earn approvals offer new transfers for review while Care Fund is open. You can review an eligible balance already in the wallet right away. Each deposit, redemption and external send needs a Privy signature. JUP Earn is unavailable. Recorded savings are manually tracked. The app separates them from available wallet assets and goal-allocated earning positions. [Protocol decision, controls and owner checklist](docs/care-fund-earn.md)
+When enabled, the embedded wallet can lend eligible SOL, USDC and USDT through Jupiter Lend. Opt in for each asset, then use **Earn** or **Add** to enter an amount. When available, enable **Auto Earn approvals** for that asset to review new transfers while Care Fund is open. Each deposit, withdrawal, redemption and external send needs a Privy signature. JUP Earn is unavailable. The app displays recorded savings, available wallet assets and goal-allocated earning positions separately. [Protocol decision, controls and owner checklist](docs/care-fund-earn.md)
 
 Atrial is not a bank and funds are not insured. APY varies, principal can lose value and redemption depends on the protocol and its liquidity. The judge demo shows only simulated activity.
 
 ## Run locally
 
-Use Node.js 22.13 or later on the 22 release line, Node 24, or Node 26 and newer. Install npm and start Docker. The repository targets Supabase CLI 2.122.1 for the included local configuration.
+Use Node.js 22.13+ on the 22.x release line, Node.js 24.x or Node.js 26 and newer. Start Docker and run the following from the repository root.
 
 ~~~sh
 npm ci
@@ -80,25 +82,33 @@ npx --yes supabase@2.122.1 start -x studio,imgproxy,realtime,storage-api,edge-ru
 npx --yes supabase@2.122.1 status
 ~~~
 
-Copy [the environment template](.env.example) to .env.local. Use the API URL and publishable key shown by the local Supabase CLI. The CLI can also print environment-formatted values using the status command with -o env. The legacy anon key works as the publishable key for local development. Use the service-role key for the reminder worker. Keep .env.local out of source control.
-
-Set `ATRIAL_LOCAL_INBOX_URL` if Mailpit uses a different loopback port.
-
-~~~sh
-npx web-push generate-vapid-keys
-node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
-~~~
-
-Set the VAPID key pair and CRON_SECRET in .env.local. Use your email address for VAPID_SUBJECT as a mailto URL. Start the app and the local reminder worker in separate terminals.
+Copy the environment template to `.env.local`. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from the local CLI output. The local anon key also works as the publishable key. Set `SUPABASE_SERVICE_ROLE_KEY` to the local service-role key for reminders, Privy and the browser tests. Add `-o env` to `status` for environment-formatted output. Keep `.env.local` out of source control. [Environment template](.env.example)
 
 ~~~sh
 npm run dev
+~~~
+
+With local Supabase and no Privy app configured, open Atrial and select **Get started**. Enter a test address and choose **Continue with email**. Open the message in Mailpit, follow its link and choose **Continue** on the confirmation page. This sign-in path uses `next dev` and local HTTP URLs. Set `ATRIAL_LOCAL_INBOX_URL` if Mailpit uses a different loopback port. [Local Atrial](http://localhost:3000) · [Mailpit](http://localhost:54324)
+
+For Google, X, wallet sign-in or the embedded Atrial wallet, configure a Privy development app and restart Next.js. Use the same browser origin as `NEXT_PUBLIC_SITE_URL`. [Privy setup](#privy-sign-in-and-wallet-export)
+
+Apply new migrations on an existing local stack with `npx --yes supabase@2.122.1 migration up --local`.
+
+### Run the local reminder worker
+
+For in-app reminders, set `SUPABASE_SERVICE_ROLE_KEY` and a random `CRON_SECRET` in `.env.local`. Generate the secret with the following command.
+
+~~~sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+~~~
+
+After saving the secret, start the worker in a separate terminal while the app is running.
+
+~~~sh
 npm run reminders
 ~~~
 
-Configure a Privy development app using the steps below. Open [Atrial](http://localhost:3000) and sign in with a Privy method or a Solana wallet. Use the same browser hostname and port as NEXT_PUBLIC_SITE_URL.
-
-To apply new migrations to an existing local stack, run npx --yes supabase@2.122.1 migration up --local.
+For Web Push, also generate VAPID keys with `npx web-push generate-vapid-keys`, set the public and private keys and use a contact URL such as `mailto:you@example.com` for `VAPID_SUBJECT`. Restart the app and enable device push in **Notifications**.
 
 ### Configuration
 
@@ -108,11 +118,12 @@ To apply new migrations to an existing local stack, run npx --yes supabase@2.122
 | NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY | Public API key for user-scoped requests. |
 | SUPABASE_SERVICE_ROLE_KEY | Server-only key for the reminder scheduler, push queue and Privy-to-Supabase session exchange. |
 | NEXT_PUBLIC_SITE_URL | Canonical app origin used for authentication links and API origin validation. |
-| NEXT_PUBLIC_PRIVY_APP_ID | Public Privy App ID. Atrial also accepts this as PRIVY_APP_ID. |
-| PRIVY_APP_SECRET | Server-only Privy app secret. A read-only app secret is sufficient. |
+| `NEXT_PUBLIC_PRIVY_APP_ID` | Public Privy App ID. The server also accepts `PRIVY_APP_ID`. |
+| `PRIVY_APP_SECRET` | Server-only Privy app secret. A read-only app secret is sufficient. |
+| `ATRIAL_LOCAL_INBOX_URL` | Optional loopback URL for the development email inbox. Defaults to `http://localhost:54324`. |
 | SOLANA_RPC_URL | Server-side Solana mainnet-beta RPC URL. Atrial defaults to the official public endpoint. Use a dedicated mainnet endpoint with enough capacity for your deployment. |
-| COINGECKO_API_TIER | demo or pro. Defaults to demo. |
-| COINGECKO_API_KEY | Server-side CoinGecko key. Pro requires a key. Demo can use the publicly accessible endpoint with lower limits. |
+| `COINGECKO_API_TIER` | `demo` or `pro`. Defaults to `demo`. |
+| `COINGECKO_API_KEY` | Server-side CoinGecko key. Pro requires a key. Demo can use the public endpoint at its lower request limits. |
 | NEXT_PUBLIC_VAPID_PUBLIC_KEY | Public key the browser uses to register a push subscription. |
 | VAPID_PRIVATE_KEY | Server-only signing key for Web Push. |
 | VAPID_SUBJECT | Contact URL for the push service, usually a mailto address. |
@@ -121,15 +132,15 @@ To apply new migrations to an existing local stack, run npx --yes supabase@2.122
 | CARE_FUND_EARN_AUTO_APPROVALS, CARE_FUND_SEND_ENABLED | Enable per-asset opt-in approval prompts for future deposits and the user-signed external transfer flow. |
 | CARE_FUND_MAX_SOL_ATOMS, CARE_FUND_MAX_USDC_ATOMS, CARE_FUND_MAX_USDT_ATOMS | Per-wallet per-asset Earn position caps in smallest units. Defaults limit new positions to 0.25 SOL, 25 USDC and 25 USDT. |
 | ATRIAL_SUPPORT_EMAIL | Optional public support address shown alongside the maintainer’s X profile on Contact. |
-| E2E_BASE_URL, E2E_WALLET_ADDRESS | Optional Playwright overrides for the app and a funded public mainnet address. |
-| E2E_WEB_PUSH | Set to `1` to include the real browser push test. Requires Microsoft Edge and the configured reminder worker and VAPID keys. |
+| `E2E_BASE_URL`, `E2E_WALLET_ADDRESS` | Optional Playwright overrides for the loopback HTTP app origin and the public mainnet address with SOL used for live reads. |
+| `E2E_WEB_PUSH` | Set to `1` to include the real browser push test. Requires Microsoft Edge, the reminder endpoint credentials and VAPID settings. |
 
 ## Architecture
 
 - **Application.** Next.js App Router server components load the workspace through Supabase Auth. Server Actions validate mutations with Zod. Supabase sessions use HTTP-only cookies and the proxy refreshes them. The signed-in routes use private, uncached responses. CSS variables and Tailwind style responsive, accessible pages.
 - **Care data.** PostgreSQL relationships connect each medicine, appointment, lab test and record to a care profile. Medication doses keep their scheduled instant and a snapshot of the dose details. The health timeline uses a security-invoker view over RLS-protected tables.
-- **Sharing.** Owners create seven-day, single-use links for a dependant and assign each link to one email address. The recipient signs in with that verified email and explicitly accepts. The database checks the grant and email on reads and writes. Viewers can read records, managers can make care updates, and owners can remove either role. Notifications, subscriptions and Care Fund goals are scoped to their own account.
-- **Dates.** On first sign-in, a new profile gets the device’s time zone when available. In Settings, search by country, city or IANA zone, or choose **Use device time zone**, then save. A dependant has a separate default in Family care. Saved schedules retain their own time zones, and recurring doses use local dates and times. During daylight-saving transitions, a skipped local time moves forward by the clock change and a newly entered repeated time uses its later occurrence. If two times map to the same instant for one medication plan, the scheduler creates a single dose. Medication plans begin tracking on the day they are entered. An unrecorded dose becomes missed after two hours and can be corrected by logging the dose. Schedule edits preserve elapsed doses and their original instructions. Refill notices are due at 9:00 AM in the plan’s time zone. PostgreSQL enforces the order of follow-up visits even when dates are edited.
+- **Sharing.** Owners create seven-day, single-use links for a dependant and send them to the named caregiver. The recipient signs in with the invited email verified on their account and explicitly accepts. The database checks the grant and verified email on reads and writes. Viewers can read records, managers can make care updates, and owners can remove either role. Notifications, subscriptions and Care Fund goals are scoped to their own account.
+- **Dates.** First-time Privy sign-in supplies the device’s time zone when available. Profiles default to UTC when no zone is supplied. In Settings, search by country, city or IANA zone, or choose **Use device time zone**, then save. A dependant has a separate default in Family care. Saved schedules retain their own time zones, and recurring doses use local dates and times. During daylight-saving transitions, a skipped local time moves forward by the clock change and a newly entered repeated time uses its later occurrence. If two times map to the same instant for one medication plan, the scheduler creates a single dose. Medication plans begin tracking on the day they are entered. An unrecorded dose becomes missed after two hours and can be corrected by logging the dose. Schedule edits preserve elapsed doses and their original instructions. Refill notices are due at 9:00 AM in the plan’s time zone. PostgreSQL enforces the order of follow-up visits even when dates are edited.
 - **Reminders.** The minute worker generates doses, creates due inbox reminders for profile owners and leases work from a PostgreSQL push queue. A notice follows the current schedule, and the inbox filters out cancelled or superseded reminders. Opening a notice selects its profile and opens the associated item. Stable event keys and a unique delivery row per device deduplicate retries. The worker skips delivery for settled or read events, backs off after temporary failures and discards expired subscriptions. Lock-screen alerts are generic and open the private inbox.
 - **Care Fund.** PostgreSQL stores goal targets, due dates and the amounts users record as saved. A profile owner can keep one private goal per appointment or test, including for their dependants. PostgreSQL keeps the goal and clears its link if the care event is deleted. The portfolio endpoint requires a session and rate-limits requests by account. External wallet connections are kept in client state.
 
@@ -138,9 +149,9 @@ To apply new migrations to an existing local stack, run npx --yes supabase@2.122
 1. Create an app in Privy and add the Atrial HTTPS origin to its allowed origins. Use a separate development app and allow `http://localhost:3000` for local testing. [Privy app setup](https://docs.privy.io/basics/get-started/dashboard/create-new-app)
 2. Enable and save email, Google, X and external wallets in Privy’s Login Methods so each Atrial sign-in option can complete. [Privy login methods](https://docs.privy.io/basics/get-started/dashboard/configure-login-methods)
 3. Set `NEXT_PUBLIC_PRIVY_APP_ID` and `PRIVY_APP_SECRET` together in your deployment. Apply the database migrations before deploying. Redeploy after setting the public App ID. [Privy app secrets](https://docs.privy.io/basics/get-started/dashboard/app-secrets)
-4. Select **Get started** and choose email, Google, X or **Connect with wallet**. The wallet picker lists Phantom, Solflare and other supported Solana wallets. Open **Settings → Atrial wallet → Receive** to check the address of your Privy embedded wallet or create it in Settings if missing. Select **Use Atrial wallet** in Care Fund to load balances. [Privy wallet sign-in](https://docs.privy.io/authentication/user-authentication/login-methods/wallet)
+4. Select **Get started** and choose **Continue with email**, **Continue with Google**, **Continue with X** or **Connect with wallet**. The wallet picker lists supported Solana wallets, including Phantom and Solflare. Open **Settings → Atrial wallet → Receive** to check the address of your Privy embedded wallet. If needed, create the wallet in Settings first. Select **Use Atrial wallet** in Care Fund to load balances. [Privy wallet sign-in](https://docs.privy.io/authentication/user-authentication/login-methods/wallet)
 
-Existing users with a confirmed Atrial email can verify that address using **Continue with Email** to keep their original healthcare records. Sign in with the original Privy method if an account is already linked. In Settings, a signed-in user can verify a contact email for Family Care invitations or link an external Solana wallet to the same account.
+Existing users with a confirmed Atrial email can verify that address using **Continue with email** to keep their original healthcare records. Sign in with the original Privy method if an account is already linked. In Settings, a signed-in user can verify a contact email for Family Care invitations or link an external Solana wallet to the same account.
 
 Atrial verifies Privy access tokens on the server against Privy’s signing keys and matches their subject to a Supabase Auth UUID. A direct Privy email verification is required to claim a previously confirmed Atrial email. Wallet and X accounts can use a reserved internal Auth address until they verify a contact email. Family Care only accepts verified contact addresses. Supabase issues the application session and continues to enforce RLS on healthcare records. [Privy access tokens](https://docs.privy.io/authentication/user-authentication/access-tokens)
 
@@ -175,6 +186,8 @@ Check the HTTP result in `net._http_response`. Cron records whether it queued th
 
 ## Test
 
+Start local Supabase and set the project URL, publishable key, service-role key and `CRON_SECRET` as described in the local setup. Playwright creates disposable accounts and calls the reminder endpoint directly. [Local setup](#run-locally)
+
 ~~~sh
 npm run check
 npx --yes supabase@2.122.1 test db
@@ -185,7 +198,7 @@ npm run build
 
 The unit suite covers dates and DST, validation, mint aggregation, valuation, quote age, chart ranges, goal coverage and Privy token verification. pgTAP verifies RLS, Privy account ownership, caregiver grants and revocation, linked goal ownership and uniqueness, follow-up ordering, dose history and reminder deduplication, leasing and retry. Playwright uses disposable accounts in local Supabase and exercises the healthcare workflows, linked goals, reminder links and responsive navigation. Its Wallet Standard fixture connects a public address and calls the configured Solana RPC and CoinGecko REST API for balances, valuation and historical goal coverage. Playwright starts a production build by default and reuses an existing local server outside CI.
 
-With a configured Privy development app, test an email-code sign-in and the enabled OAuth providers from the sign-in screen. Verify that the same linked identity returns to the same Atrial account, the Solana address appears in Settings, the export dialog opens, and Care Fund loads that address’s balances. [Privy test accounts](https://docs.privy.io/recipes/using-test-accounts)
+With a configured Privy development app, select **Get started** to test email-code sign-in and the enabled OAuth providers. Verify that the same linked identity returns to the same Atrial account, the Solana address appears in Settings, the export dialog opens, and Care Fund loads that address’s balances. [Privy test accounts](https://docs.privy.io/recipes/using-test-accounts)
 
 With Microsoft Edge and the configured VAPID pair, set `E2E_WEB_PUSH=1` in `.env.local` and run `npm run test:e2e -- -g "receives real Web Push"`. This test registers a browser subscription, runs the authenticated reminder worker, checks the actual notification payload and disables the subscription again.
 
@@ -203,12 +216,22 @@ Use the deployed HTTPS URL, example care records, two email accounts you can ver
 
 | Time | Show |
 | --- | --- |
-| 0:00–0:35 | Open **Try the judge demo** and show the sample medication, eye exam and lab test. |
-| 0:35–1:15 | Open sample caregiver access and explain who can view the dependant profile. Show the recorded savings and remaining cost for the eye exam. |
-| 1:15–2:40 | Opt in to simulated USDC Earn. Review and approve the simulation, then withdraw a portion. Point out the simulation label and separate wallet and earning balances. |
-| 2:40–3:00 | Show where to sign in for a personal workspace and share the live URL. |
+| 0:00–0:45 | Open **Try the judge demo**. Show the eye exam, the caregiver who can see the care profile and the $75 left to save. |
+| 0:45–1:45 | In the signed-in app, open a goal linked to a sample appointment. Show a connected Solana wallet’s current CoinGecko quote and switch the coverage chart from 30 to 7 days. |
+| 1:45–2:40 | Return to the judge demo. Opt in to simulated USDC Earn, review and approve an example deposit, then show how the earning balance and recorded savings are displayed. |
+| 2:40–3:00 | Show **Get started** and share the links to the live app and public demo. |
 
 Upload the video to YouTube, Loom or X and verify that it opens from a signed-out browser. The track closes on **15 December 2026 at 23:59 UTC**. [Submission instructions](https://superteam.fun/earn/listing/long-tail-consumer-apps-with-coingecko-data/)
+
+## What's next
+
+The web app is live. I will launch Atrial in the **Solana Mobile dApp Store**, **Google Play Store** and **Apple App Store**.
+
+- **Solana Mobile dApp Store.** Test a signed Android build on Seeker. Open a reminder, find its appointment and compare a Solana wallet’s value with the linked Care Fund goal.
+- **Google Play Store.** Run a closed Android test on a wider range of phones and prepare the listing and data disclosures.
+- **Apple App Store.** Use TestFlight to check reminders, invitation links and account management on iPhone before submitting for review.
+
+After the store launches, I’ll introduce Atrial to a broader community of people managing their own care and family caregivers. A short demo will show a scheduled eye exam, who can view the care schedule and the $75 left to save. I’ll share it through caregiver and patient-support groups, community health organisers and the Solana Mobile community. Live walkthroughs will give people a chance to schedule their first visit or medication and tell me where setup needs work. [Launch roadmap](roadmap.md) · [Try the sample eye exam](https://atrial-6j5s.vercel.app/demo)
 
 ## Photo credit
 
