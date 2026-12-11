@@ -203,7 +203,7 @@ export function CareFund({ goals, browseLinks, embeddedAddress, earn }: {
   const usesEmbedded = Boolean(embeddedAddress && selectedEmbedded === embeddedAddress);
   const address = usesEmbedded ? embeddedAddress : account?.address;
   const walletAmounts = usesEmbedded ? earn?.positions.map(({ walletAmount, wrappedSol }) => walletAmount + "/" + (wrappedSol ?? "")).join(",") : "";
-  const requestKey = address ? [address, version, walletAmounts].join(":") : "";
+  const requestKey = address ? [address, version].join(":") : "";
   const activeResult = result?.key === requestKey ? result : null;
   const portfolio = activeResult?.portfolio;
   const pending = Boolean(requestKey && !activeResult);
@@ -264,12 +264,14 @@ export function CareFund({ goals, browseLinks, embeddedAddress, earn }: {
         const portfolio = await response.json() as Portfolio;
         if (!controller.signal.aborted) setResult({ key: requestKey, portfolio });
       } catch (error) {
-        if (!controller.signal.aborted) setResult({ key: requestKey, error: error instanceof Error ? error.message : "Wallet data unavailable." });
+        if (!controller.signal.aborted) setResult((current) => current?.key === requestKey && current.portfolio ? current :
+          { key: requestKey, error: error instanceof Error ? error.message : "Wallet data unavailable." });
       }
     }
     void load();
     return () => controller.abort();
-  }, [address, requestKey]);
+    // Earn balance changes refresh the selected wallet while its last portfolio stays visible.
+  }, [address, requestKey, walletAmounts]);
 
   async function connect(next: Wallet) {
     setWalletMessage("");

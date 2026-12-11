@@ -96,6 +96,33 @@ export type EarnReview = {
   signature: string | null; failure: EarnFailure | null; wire: string | null; wrappedSol: boolean;
 };
 
+export type EarnCommand =
+  | { op: "snapshot"; scan?: boolean }
+  | { op: "preference"; asset: EarnAsset; auto?: boolean; goalId?: string | null }
+  | { op: "prepare"; id: string; asset: EarnAsset; action: EarnAction; amount?: string; destination?: string; wrappedSol?: boolean; depositSignature?: string }
+  | { op: "submit"; id: string; wire: string }
+  | { op: "status" | "cancel"; id: string };
+export type EarnTransport = (command: EarnCommand, signal?: AbortSignal) => Promise<unknown>;
+
+export class EarnResponseError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+export async function submitEarnApproval(transport: EarnTransport, id: string, wire: string, signal?: AbortSignal) {
+  try {
+    return await transport({ op: "submit", id, wire }, signal) as EarnReview;
+  } catch (failure) {
+    if (signal?.aborted) return null;
+    const latest = await transport({ op: "status", id }, signal).catch(() => null) as EarnReview | null;
+    if (latest && latest.status !== "prepared") return latest;
+    if (latest && failure instanceof EarnResponseError && failure.status >= 400 && failure.status < 500 &&
+        failure.status !== 408 && failure.status !== 429) {
+      throw failure;
+    }
+    return null;
+  }
+}
+
 export type EarnSnapshot = {
   positions: EarnPosition[]; flags: ReturnType<typeof earnFlags>; latest: EarnReview | null;
   deposits: { asset: EarnAsset; signature: string; amount: string; slot: number }[];

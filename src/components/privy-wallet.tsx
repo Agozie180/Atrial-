@@ -70,17 +70,18 @@ export function PrivyCareFund({ linkedId, ...props }: React.ComponentProps<typeo
   const { address } = useAtrialWallet(linkedId);
   const [earn, setEarn] = useState<EarnSnapshot | null>(null);
   const { signTransaction } = useSignTransaction();
-  const { wallets } = useWallets();
+  const { wallets, ready } = useWallets();
+  const wallet = ready ? wallets.find((entry) => entry.address === address) : undefined;
   const sign = useCallback(async (wire: string) => {
-    const wallet = wallets.find((entry) => entry.address === address);
-    if (!wallet || !address) throw new Error("Embedded wallet unavailable");
+    if (!wallet) throw new Error("Embedded wallet unavailable");
     const bytes = Uint8Array.from(atob(wire), (character) => character.charCodeAt(0));
     const { signedTransaction } = await signTransaction({ wallet, transaction: bytes, chain: mainnetChain,
       options: { uiOptions: { showWalletUIs: true } } });
     return btoa(Array.from(signedTransaction, (byte) => String.fromCharCode(byte)).join(""));
-  }, [address, signTransaction, wallets]);
+  }, [wallet, signTransaction]);
   return <>
     <CareFund {...props} embeddedAddress={address} earn={address ? earn : null} />
-    {address && <div className="section-gap"><EarnPanel key={address} goals={props.goals} sign={sign} onSnapshot={setEarn} /></div>}
+    {address && <div className="section-gap"><EarnPanel key={address} goals={props.goals} sign={sign} signingReady={Boolean(wallet)}
+      onSnapshot={setEarn} /></div>}
   </>;
 }

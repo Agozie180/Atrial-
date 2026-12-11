@@ -722,14 +722,15 @@ test("judges can opt in, approve simulated Earn, partially redeem and see a simu
   await expect(page.getByRole("heading", { name: "Family care" })).toBeVisible();
   const earn = page.getByRole("region", { name: "Simulated Care Fund Earn" });
   await expect(earn.getByText("3.00% Example APY", { exact: true })).toHaveCount(3);
-  const status = earn.getByLabel("Earn transaction status");
+  const usdc = earn.getByRole("article").filter({ has: page.getByRole("heading", { name: "USDC", exact: true }) });
+  const status = usdc.getByLabel("Earn transaction status");
   await earn.getByRole("button", { name: "Opt in to USDC Earn" }).click();
   const auto = earn.getByRole("checkbox", { name: "USDC Auto Earn approvals" });
   await auto.click();
   await expect(auto).toBeChecked();
   await expect(status).toHaveCount(0);
   await earn.getByRole("button", { name: "Review 35 USDC for Earn" }).click();
-  const amount = earn.getByLabel("Amount (USDC)");
+  const amount = usdc.getByLabel("Amount (USDC)");
   await expect(amount).toHaveValue("35");
   await amount.fill("0.5");
   await earn.getByRole("button", { name: "Review transaction" }).click();
@@ -752,6 +753,8 @@ test("judges can opt in, approve simulated Earn, partially redeem and see a simu
   await expect(status.getByRole("status")).toHaveText("Simulated · failed");
   await expect(earn.getByText("8.5 USDC · $8.50 estimate")).toBeVisible();
   await expect(earn.getByRole("link", { name: /Solana Explorer/ })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/demo$/);
+  expect(page.context().pages()).toHaveLength(1);
   expect(financialRequests).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });

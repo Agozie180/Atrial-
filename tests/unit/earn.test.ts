@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { AccountLayout, ACCOUNT_SIZE, getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { Connection, Keypair, PublicKey, SystemProgram, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
-import { assetInfo, earnFlags, earningsFor, rawAmount, receiptMints, recentApy, transactionState, type EarnRate } from "../../src/lib/earn";
+import { assetInfo, earnAssets, earnFlags, earningsFor, EarnResponseError, rawAmount, receiptMints, recentApy, submitEarnApproval,
+  transactionState, type EarnRate, type EarnReview, type EarnTransport } from "../../src/lib/earn";
 import { externalRecipient, mainnetRpc, prepareOnChain, validSignedTransaction } from "../../src/lib/earn-chain";
 import { assets, freshPrice, valueHoldings } from "../../src/lib/portfolio";
 
@@ -53,6 +54,31 @@ describe("Care Fund Earn", () => {
     expect(transactionState("confirmed", "failure", true)).toBe("confirmed");
   });
 
+  it.each(earnAssets)("keeps the confirmed %s transaction when the submit response is lost", async (asset) => {
+    const receipt: EarnReview = { id: "transaction", asset, action: asset === "JUP" ? "send" : "deposit", status: "confirmed",
+      destination: "fixture", expectedAssets: "500000", expectedShares: "0", feeLamports: "5000", minimumSol: "2935160",
+      signature: "signed", failure: null, wire: null, wrappedSol: false };
+    const transport = vi.fn<EarnTransport>().mockRejectedValueOnce(new Error("Connection closed")).mockResolvedValueOnce(receipt);
+    expect(await submitEarnApproval(transport, receipt.id, "original signed bytes")).toEqual(receipt);
+    expect(transport.mock.calls.map(([command]) => command)).toEqual([
+      { op: "submit", id: receipt.id, wire: "original signed bytes" }, { op: "status", id: receipt.id },
+    ]);
+  });
+
+  it("keeps an uncertain submission open while the status or RPC is unavailable", async () => {
+    const transport = vi.fn<EarnTransport>().mockRejectedValueOnce(new EarnResponseError("Rate limited", 429))
+      .mockResolvedValueOnce({ status: "prepared" });
+    expect(await submitEarnApproval(transport, "transaction", "signed")).toBeNull();
+    transport.mockRejectedValue(new EarnResponseError("Service unavailable", 503));
+    expect(await submitEarnApproval(transport, "transaction", "signed")).toBeNull();
+  });
+
+  it("reports a rejected approval when the transaction is still prepared", async () => {
+    const rejection = new EarnResponseError("New Earn deposits are paused.", 409);
+    const transport = vi.fn<EarnTransport>().mockRejectedValueOnce(rejection).mockResolvedValueOnce({ status: "prepared" });
+    await expect(submitEarnApproval(transport, "transaction", "signed")).rejects.toBe(rejection);
+  });
+
   it("defaults flags off and pauses new deposits independently of exit access", () => {
     expect(earnFlags({})).toEqual({ deposits: false, auto: false, sends: false });
     expect(earnFlags({ CARE_FUND_EARN_ENABLED: "1", CARE_FUND_EARN_PAUSE_DEPOSITS: "1", CARE_FUND_SEND_ENABLED: "1" }))
@@ -96,6 +122,7 @@ describe("Care Fund Earn", () => {
   it.each([
     { asset: "SOL", input: "0.001", shares: 900_000n, minimumSol: "5974440" },
     { asset: "USDC", input: "0.5", shares: 454_545n, minimumSol: "2935160" },
+    { asset: "USDT", input: "0.5", shares: 454_545n, minimumSol: "2935160" },
   ] as const)("simulates a $input $asset deposit with the Jupiter builder before returning unsigned review bytes", async ({ asset, input, shares, minimumSol }) => {
     const owner = Keypair.generate().publicKey;
     const info = assetInfo(asset);
