@@ -60,7 +60,7 @@ Registered builders can request complimentary Analyst access by **12 December 20
 
 ## How Solana is used
 
-- **Wallet connection.** Privy creates a user-owned embedded Solana wallet at sign-in. Comparing any compatible wallet is optional and read-only. Wallet Standard discovers Phantom, Solflare and other compatible wallets. Sign-in uses a signed challenge to prove ownership. From Receive, copy the full address or scan its QR code and refresh confirmed balances. [Privy wallet sign-in](https://docs.privy.io/authentication/user-authentication/login-methods/wallet) · [Wallet Standard](https://github.com/wallet-standard/wallet-standard)
+- **Wallet connection.** Atrial uses a user-owned embedded Solana wallet from Privy. Settings offers wallet creation when additional setup is needed after sign-in. Comparing any compatible wallet is optional and read-only. Wallet Standard discovers Phantom, Solflare and other compatible wallets. Sign-in uses a signed challenge to prove ownership. From Receive, copy the full address or scan its QR code and refresh confirmed balances. [Privy wallet sign-in](https://docs.privy.io/authentication/user-authentication/login-methods/wallet) · [Wallet Standard](https://github.com/wallet-standard/wallet-standard)
 - **On-chain balances.** The server checks that the configured RPC is Solana mainnet, reads confirmed SOL with `getBalance` and retrieves SPL balances with `getTokenAccountsByOwner`. Exact Solana mint addresses map USDC, USDT, JUP and wrapped SOL to their price IDs. Native and wrapped SOL are summed for valuation. Care Fund sends asset IDs to CoinGecko while Solana RPC handles the public wallet address. [Solana RPC](https://solana.com/docs/rpc)
 - **On phones.** Open Care Fund in the wallet’s in-app browser using **Open in Phantom** or **Open in Solflare** when offered. Sign in there and connect the wallet. [Phantom browse link](https://docs.phantom.com/phantom-deeplinks/other-methods/browse) · [Solflare browse link](https://docs.solflare.com/solflare/technical/deeplinks/other-methods/browse)
 
@@ -72,7 +72,7 @@ Atrial is not a bank and funds are not insured. APY varies, principal can lose v
 
 ## Run locally
 
-Use Node.js 22 or later, npm and a running Docker daemon. The repository targets Supabase CLI 2.122.1 for the included local configuration.
+Use Node.js 22.13 or later on the 22 release line, Node 24, or Node 26 and newer. Install npm and start Docker. The repository targets Supabase CLI 2.122.1 for the included local configuration.
 
 ~~~sh
 npm ci
@@ -81,6 +81,8 @@ npx --yes supabase@2.122.1 status
 ~~~
 
 Copy [the environment template](.env.example) to .env.local. Use the API URL and publishable key shown by the local Supabase CLI. The CLI can also print environment-formatted values using the status command with -o env. The legacy anon key works as the publishable key for local development. Use the service-role key for the reminder worker. Keep .env.local out of source control.
+
+Set `ATRIAL_LOCAL_INBOX_URL` if Mailpit uses a different loopback port.
 
 ~~~sh
 npx web-push generate-vapid-keys

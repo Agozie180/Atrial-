@@ -1,6 +1,8 @@
-import { Keypair, SendTransactionError, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
-import { describe, expect, it, vi } from "vitest";
+import { Keypair, SendTransactionError, TransactionMessage, VersionedTransaction, type Connection } from "@solana/web3.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EarnTransaction } from "../../src/lib/database.types";
+import { assetInfo, earnResubmitDelayMs, receiptMints } from "../../src/lib/earn";
+import { prepareOnChain, solSpendLimits, walletView } from "../../src/lib/earn-chain";
 import { earnStatus, submitEarn } from "../../src/lib/earn-server";
 
 vi.mock("server-only", () => ({}));
@@ -19,7 +21,7 @@ function fixture(error: Error) {
   const wallet = owner.publicKey.toBase58();
   let row: Partial<EarnTransaction> = {
     id: "fixture-transaction", user_id: "fixture-user", wallet, asset: "USDC", action: "withdraw",
-    status: "prepared", last_valid_height: 500, unsigned_transaction: unsigned, signature: null,
+    status: "prepared", amount: "1000000", last_valid_height: 500, unsigned_transaction: unsigned, signature: null,
     failure: null, updated_at: new Date().toISOString(),
   };
 
@@ -39,9 +41,14 @@ function fixture(error: Error) {
     return query;
   };
   const sendRawTransaction = vi.fn().mockRejectedValue(error);
-  const rpc = { getBlockHeight: async () => 100, getSignatureStatuses: async () => ({ value: [null] }), sendRawTransaction };
+  const rpc = {
+    getBlockHeight: vi.fn().mockResolvedValue(100),
+    getSignatureStatuses: vi.fn().mockResolvedValue({ value: [null] }),
+    getTransaction: vi.fn().mockResolvedValue(null),
+    sendRawTransaction,
+  };
   const context = { service: { from }, rpc, userId: "fixture-user", wallet } as unknown as Parameters<typeof submitEarn>[0];
-  return { context, id: "fixture-transaction", signed, sendRawTransaction };
+  return { context, id: "fixture-transaction", signed, rpc, sendRawTransaction };
 }
 
 function simulationError(message: string) {
@@ -49,6 +56,8 @@ function simulationError(message: string) {
 }
 
 describe("Earn submission recovery", () => {
+  afterEach(() => vi.useRealTimers());
+
   it("unlocks the wallet after a definite first-submission preflight rejection", async () => {
     const { context, id, signed, sendRawTransaction } = fixture(simulationError("Transaction simulation failed: insufficient funds"));
     expect(await submitEarn(context, id, signed)).toMatchObject({ status: "failed", failure: "preflight-rejected" });
@@ -65,4 +74,58 @@ describe("Earn submission recovery", () => {
     expect(await submitEarn(context, id, signed)).toMatchObject({ status: "pending", failure: null });
     expect(sendRawTransaction).toHaveBeenCalledOnce();
   });
+
+  it("retries the same signature once per cooldown, including concurrent attempts", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { context, id, signed, sendRawTransaction } = fixture(new Error("Connection closed"));
+    const first = await submitEarn(context, id, signed);
+    expect(first.status).toBe("pending");
+    expect(first.wire).toBeTruthy();
+    vi.setSystemTime(Date.now() + earnResubmitDelayMs);
+    const results = await Promise.all([submitEarn(context, id, signed), submitEarn(context, id, signed)]);
+    expect(results.map(({ signature }) => signature)).toEqual([first.signature, first.signature]);
+    expect(sendRawTransaction).toHaveBeenCalledTimes(2);
+    expect(sendRawTransaction.mock.calls[1][0]).toEqual(sendRawTransaction.mock.calls[0][0]);
+  });
+
+  it("records finality while details are unavailable and recovers accounting later", async () => {
+    const { context, id, signed, rpc } = fixture(new Error("Connection closed"));
+    await submitEarn(context, id, signed);
+    rpc.getSignatureStatuses.mockResolvedValue({ value: [{ slot: 101, confirmationStatus: "finalized", err: null }] });
+    rpc.getTransaction.mockRejectedValueOnce(new Error("Transaction details temporarily unavailable"));
+    expect(await earnStatus(context, id, false)).toMatchObject({ status: "confirmed", failure: "accounting-unavailable", wire: null });
+    const balances = (shares: string, assets: string) => [
+      { owner: context.wallet, mint: receiptMints.USDC, uiTokenAmount: { amount: shares } },
+      { owner: context.wallet, mint: assetInfo("USDC").mint, uiTokenAmount: { amount: assets } },
+    ];
+    rpc.getTransaction.mockResolvedValue({ slot: 101, blockTime: 1_800_000_000,
+      meta: { err: null, fee: 5000, preTokenBalances: balances("2000000", "0"), postTokenBalances: balances("1000000", "1000000") },
+    });
+    expect(await earnStatus(context, id, false)).toMatchObject({ status: "confirmed", failure: null, feeLamports: "5000" });
+  });
+
+  it("records finalized failure when transaction details are missing", async () => {
+    const { context, id, signed, rpc } = fixture(new Error("Connection closed"));
+    await submitEarn(context, id, signed);
+    rpc.getSignatureStatuses.mockResolvedValue({ value: [{ slot: 101, confirmationStatus: "finalized", err: "AccountNotFound" }] });
+    expect(await earnStatus(context, id, false)).toMatchObject({ status: "failed", failure: "chain-rejected", wire: null });
+  });
+});
+
+it("reserves the network fee, minimum balance and missing token-account rent in SOL shortcuts", async () => {
+  const owner = Keypair.generate().publicKey;
+  const receiver = Keypair.generate().publicKey;
+  const rpc = {
+    getBalance: async () => 100_000_000,
+    getTokenAccountsByOwner: async () => ({ value: [] }),
+    getMinimumBalanceForRentExemption: async (size: number) => size === 0 ? 890_880 : 2_039_280,
+    getLatestBlockhash: async () => ({ blockhash: "11111111111111111111111111111111", lastValidBlockHeight: 500 }),
+    getFeeForMessage: async () => ({ value: 5000 }),
+    getAccountInfo: async () => null,
+    simulateTransaction: async () => ({ value: { err: null } }),
+  } as unknown as Connection;
+  const limits = await solSpendLimits(rpc, owner, await walletView(rpc, owner), true);
+  expect(limits).toEqual({ send: 99_104_120n, deposit: 95_025_560n });
+  const quote = await prepareOnChain(rpc, owner, { asset: "SOL", action: "send", destination: receiver.toBase58(), amount: limits.send });
+  expect(quote).toMatchObject({ expected_assets: "99104120", min_sol_lamports: "100000000" });
 });

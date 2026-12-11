@@ -2,13 +2,14 @@ import Link from "next/link";
 import { Mail } from "lucide-react";
 import { requestLocalEmailLink } from "@/lib/actions/auth";
 import { privyAppId } from "@/lib/privy/config";
-import { localEmailOrigin } from "@/lib/supabase/config";
+import { localEmailInbox, localEmailOrigin } from "@/lib/supabase/config";
 import { ActionForm } from "./action-form";
 import { InputField } from "./form-fields";
 import { PrivyLogin } from "./privy-login";
 import { ProviderSignInButtons } from "./provider-sign-in-buttons";
 
 export function PrivyAuthOption({ next, intent }: { next: string; intent: "sign-in" | "sign-up" }) {
+  const inbox = localEmailInbox();
   return <div className="auth-options">
     {privyAppId() ? <PrivyLogin intent="sign-in" next={next} /> : localEmailOrigin() ? <>
       <ActionForm action={requestLocalEmailLink} className="stack-form" pendingLabel="Sending email…">
@@ -19,7 +20,7 @@ export function PrivyAuthOption({ next, intent }: { next: string; intent: "sign-
           {intent === "sign-up" ? "Create account with email" : "Continue with email"}
         </button>
       </ActionForm>
-      <p className="small muted">Development emails go to the <a className="text-link" href="http://localhost:54324" target="_blank" rel="noreferrer">local inbox</a>.</p>
+      {inbox && <p className="small muted">Development emails go to the <a className="text-link" href={inbox} target="_blank" rel="noreferrer">local inbox</a>.</p>}
       <div className="sign-in-methods local-sign-in-providers">
         <ProviderSignInButtons describedBy="local-privy-status" />
         <p id="local-privy-status" className="small muted">Google, X, and Solana wallet sign-in need local Privy credentials.</p>

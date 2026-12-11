@@ -35,18 +35,21 @@ function LinkedWalletSettings({ linkedId }: { linkedId: string }) {
   const { ready, authorized, address } = useAtrialWallet(linkedId);
   const { createWallet } = useCreateWallet();
   const { exportWallet } = useExportWallet();
+  const { ready: walletReady } = useWallets();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   async function openWallet() {
-    if (!authorized) return;
+    if (!authorized || (address && !walletReady)) return;
     setBusy(true);
     setError("");
     try {
       if (address) await exportWallet({ address });
       else await createWallet();
-    } catch {
-      setError(address ? "Couldn’t open wallet export. Sign in to Privy again and retry." : "Couldn’t create your wallet. Try again shortly.");
+    } catch (error) {
+      if (!address) setError("Couldn’t create your wallet. Try again shortly.");
+      else if (error instanceof Error && error.message === "Wallet not ready for export") setError("Privy is still connecting your wallet. Try again shortly.");
+      else setError("Couldn’t open wallet export. Sign in to Privy again and retry.");
     } finally {
       setBusy(false);
     }
@@ -62,8 +65,8 @@ function LinkedWalletSettings({ linkedId }: { linkedId: string }) {
       <details className="card-notes">
         <summary>Advanced wallet options</summary>
         <p className="small muted">Export the key to import your wallet into a compatible Solana wallet. Anyone with the key can control your wallet.</p>
-        <button type="button" className="button secondary small-button" disabled={busy} onClick={openWallet}>
-          <KeyRound size={15} /> Export private key
+        <button type="button" className="button secondary small-button" disabled={busy || !walletReady} onClick={openWallet}>
+          <KeyRound size={15} /> {walletReady ? "Export private key" : "Connecting wallet for export…"}
         </button>
       </details>
     </> : <>

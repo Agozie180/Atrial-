@@ -6,7 +6,7 @@ import { getDepositIxs, getLendingTokenDetails, getRedeemIxs, getWithdrawIxs } f
 import { ACCOUNT_SIZE, AccountLayout, createAssociatedTokenAccountIdempotentInstruction,
   createSyncNativeInstruction, createTransferCheckedInstruction, getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID, unpackAccount } from "@solana/spl-token";
 import { Connection, PublicKey, SystemProgram, TransactionMessage, VersionedTransaction, type TokenBalance,
-  type TransactionInstruction, type VersionedTransactionResponse } from "@solana/web3.js";
+  type TransactionInstruction, type VersionedMessage, type VersionedTransactionResponse } from "@solana/web3.js";
 import type { EarnAction, EarnAsset } from "./database.types";
 import { assetInfo, lendingMarkets, lendingProgram, liquidityProgram, receiptMints, recentApy,
   type EarnRate, type LendingAsset } from "./earn";
@@ -53,6 +53,37 @@ export async function walletView(rpc: Connection, owner: PublicKey) {
   const usable = (mint: PublicKey) => accounts.find((account) => account.address.equals(associated(owner, mint)) &&
     account.mint.equals(mint) && account.isInitialized && !account.isFrozen)?.amount ?? 0n;
   return { native: BigInt(native), accounts, total, usable };
+}
+
+type WalletView = Awaited<ReturnType<typeof walletView>>;
+
+async function feeForMessage(rpc: Connection, message: VersionedMessage) {
+  const { value } = await rpc.getFeeForMessage(message, commitment);
+  if (value === null || !Number.isSafeInteger(value) || value < 0) throw new EarnRequestError("The transaction quote expired. Try again.", 409);
+  return BigInt(value);
+}
+
+export async function solSpendLimits(rpc: Connection, owner: PublicKey, wallet: WalletView, deposits: boolean) {
+  if (wallet.native === 0n) return { send: 0n, deposit: 0n };
+  const [{ blockhash }, floor, rent] = await Promise.all([
+    rpc.getLatestBlockhash(commitment), rpc.getMinimumBalanceForRentExemption(0),
+    deposits ? rpc.getMinimumBalanceForRentExemption(ACCOUNT_SIZE) : 0,
+  ]);
+  // Native sends and SOL deposits each use one signer and the default fee.
+  const message = new TransactionMessage({ payerKey: owner, recentBlockhash: blockhash, instructions: [] }).compileToV0Message();
+  const afterReserve = wallet.native - BigInt(floor) - await feeForMessage(rpc, message);
+  const send = afterReserve > 0n ? afterReserve : 0n;
+  if (!deposits || afterReserve < 0n) return { send, deposit: 0n };
+
+  const rentFor = (mint: PublicKey) => {
+    const account = associated(owner, mint);
+    return wallet.accounts.some(({ address }) => address.equals(account)) ? 0n : BigInt(rent);
+  };
+  const wrappedMint = mintKey("SOL");
+  const afterReceiptRent = afterReserve - rentFor(new PublicKey(receiptMints.SOL));
+  if (afterReceiptRent < 0n) return { send, deposit: 0n };
+  const afterWrapRent = afterReceiptRent - rentFor(wrappedMint);
+  return { send, deposit: wallet.usable(wrappedMint) + (afterWrapRent > 0n ? afterWrapRent : 0n) };
 }
 
 type Pool = { rate: EarnRate; unit: bigint; assetsPerUnit: bigint };
@@ -187,9 +218,8 @@ export async function prepareOnChain(rpc: Connection, owner: PublicKey, request:
 
   const { blockhash, lastValidBlockHeight } = await rpc.getLatestBlockhash(commitment);
   const message = new TransactionMessage({ payerKey: owner, recentBlockhash: blockhash, instructions }).compileToV0Message();
-  const { value: fee } = await rpc.getFeeForMessage(message, commitment);
-  if (fee === null || !Number.isSafeInteger(fee)) throw new EarnRequestError("The transaction quote expired. Try again.", 409);
-  const minimumSol = nativeSpent + BigInt(fee) + accountRent + BigInt(floor);
+  const fee = await feeForMessage(rpc, message);
+  const minimumSol = nativeSpent + fee + accountRent + BigInt(floor);
   if (wallet.native < minimumSol) {
     throw new EarnRequestError("Insufficient native SOL for this transaction. Add SOL to cover the amount, network fee and any account rent.");
   }

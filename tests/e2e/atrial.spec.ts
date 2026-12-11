@@ -111,9 +111,11 @@ test("public entry points are responsive and private routes require authenticati
   });
   expect(noPrivySession.status()).toBe(401);
   for (const path of ["/sign-in", "/sign-up"]) {
-    await page.goto(path);
+    const response = await page.goto(path);
+    expect(response?.headers()["referrer-policy"]).toBe("strict-origin");
     await expect(page.locator('input[type="email"], input[type="password"], input[name="display_name"]')).toHaveCount(0);
   }
+  expect((await page.request.get("/auth/confirm")).headers()["referrer-policy"]).toBe("strict-origin");
 });
 
 test("a Privy-provisioned account can establish a real Supabase session", async () => {

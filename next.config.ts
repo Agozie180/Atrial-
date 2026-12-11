@@ -22,6 +22,10 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy", value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'" },
         ],
       },
+      // These forms submit before hydration. Send the origin without the verification link or its query.
+      ...["/sign-in", "/sign-up", "/auth/confirm"].map((source) => ({
+        source, headers: [{ key: "Referrer-Policy", value: "strict-origin" }],
+      })),
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
     ];
   },

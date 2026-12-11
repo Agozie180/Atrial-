@@ -2,9 +2,10 @@ import "server-only";
 import { PublicKey, SendTransactionError, type Connection } from "@solana/web3.js";
 import { spotQuotes } from "./care-fund-server";
 import type { EarnAction, EarnAsset, EarnDeposit, EarnPreference, EarnTransaction } from "./database.types";
-import { assetInfo, earnAssets, earningsFor, earnFlags, recentApy, receiptMints, transactionState,
+import { assetInfo, earnAssets, earningsFor, earnFlags, earnResubmitDelayMs, recentApy, receiptMints, transactionState,
   type EarnReview, type EarnSnapshot, type LendingAsset } from "./earn";
-import { actualMovement, associated, earnRpcTimeoutMs, EarnRequestError, launchCap, lendPool, mainnetRpc, prepareOnChain, tokenDelta, validSignedTransaction, walletView } from "./earn-chain";
+import { actualMovement, associated, EarnRequestError, launchCap, lendPool, mainnetRpc, prepareOnChain, solSpendLimits,
+  tokenDelta, validSignedTransaction, walletView } from "./earn-chain";
 import { decimalAmount, freshPrice } from "./portfolio";
 import { verifiedEmbeddedWallet } from "./privy/server";
 import type { requireSession } from "./session";
@@ -27,7 +28,7 @@ function review(row: EarnTransaction): EarnReview {
   return { id: row.id, asset: row.asset, action: row.action, status: row.status, destination: row.destination,
     expectedAssets: row.expected_assets, expectedShares: row.expected_shares, feeLamports: row.fee_lamports,
     minimumSol: row.min_sol_lamports, signature: row.signature, failure: row.failure,
-    wire: row.status === "prepared" ? row.unsigned_transaction : null, wrappedSol: row.wrapped_sol };
+    wire: row.status === "prepared" || row.status === "pending" ? row.unsigned_transaction : null, wrappedSol: row.wrapped_sol };
 }
 
 function transactions({ service, userId, wallet }: Context) {
@@ -58,28 +59,42 @@ function rejectedByPreflight(error: unknown) {
   return /^Transaction simulation failed\b/i.test(message) && !/\balready(?: been)? ?processed\b/i.test(message);
 }
 
+async function finalizedDetails(ctx: Context, row: EarnTransaction, signature: string) {
+  const tx = await ctx.rpc.getTransaction(signature, { commitment: "finalized", maxSupportedTransactionVersion: 0 });
+  if (!tx?.meta) return null;
+  const movement = actualMovement(tx, ctx.wallet, row.asset, row.action, row.amount);
+  return { failed: Boolean(tx.meta.err), fields: {
+    block_time: tx.blockTime ? new Date(tx.blockTime * 1000).toISOString() : null,
+    fee_lamports: String(tx.meta.fee),
+    actual_assets: movement?.assets ?? null, actual_shares: movement?.shares ?? null,
+  } };
+}
+
 async function reconcile(ctx: Context, row: EarnTransaction) {
+  if (row.status === "confirmed" && row.failure === "accounting-unavailable" && row.signature) {
+    const details = await finalizedDetails(ctx, row, row.signature).catch(() => null);
+    return details?.fields.actual_assets
+      ? updateTransaction(ctx, row, { ...details.fields, failure: null }) : row;
+  }
   if (row.status !== "prepared" && row.status !== "pending") return row;
-  if (row.signature) {
-    const { value: [state] } = await ctx.rpc.getSignatureStatuses([row.signature], { searchTransactionHistory: true });
-    if (state?.confirmationStatus === "finalized") {
-      const tx = await ctx.rpc.getTransaction(row.signature, { commitment: "finalized", maxSupportedTransactionVersion: 0 });
-      if (!tx?.meta) return row;
-      const failed = Boolean(tx.meta.err);
-      const movement = actualMovement(tx, ctx.wallet, row.asset, row.action, row.amount);
-      return updateTransaction(ctx, row, { status: transactionState(row.status, failed ? "failure" : "success", false),
-        failure: failed ? "chain-rejected" : movement ? null : "accounting-unavailable", slot: tx.slot,
-        block_time: tx.blockTime ? new Date(tx.blockTime * 1000).toISOString() : null, fee_lamports: String(tx.meta.fee),
-        actual_assets: movement?.assets ?? null, actual_shares: movement?.shares ?? null });
-    }
-    if (state) return row;
-  }
-  if (await ctx.rpc.getBlockHeight("finalized") <= row.last_valid_height) return row;
-  if (row.signature) {
+  let state = row.signature
+    ? (await ctx.rpc.getSignatureStatuses([row.signature], { searchTransactionHistory: true })).value[0]
+    : null;
+  const expired = !state && await ctx.rpc.getBlockHeight("finalized") > row.last_valid_height;
+  if (expired && row.signature) {
     // Recheck after reading finalized height so an RPC race cannot clear an in-flight signature.
-    const { value: [late] } = await ctx.rpc.getSignatureStatuses([row.signature], { searchTransactionHistory: true });
-    if (late) return row;
+    state = (await ctx.rpc.getSignatureStatuses([row.signature], { searchTransactionHistory: true })).value[0];
   }
+  if (state?.confirmationStatus === "finalized" && row.signature) {
+    const details = await finalizedDetails(ctx, row, row.signature).catch(() => null);
+    const failed = Boolean(state.err || details?.failed);
+    return updateTransaction(ctx, row, {
+      ...details?.fields, slot: state.slot,
+      status: transactionState(row.status, failed ? "failure" : "success", false),
+      failure: failed ? "chain-rejected" : details?.fields.actual_assets ? null : "accounting-unavailable",
+    });
+  }
+  if (state || !expired) return row;
   return updateTransaction(ctx, row, { status: transactionState(row.status, "unknown", true), failure: "blockhash-expired" });
 }
 
@@ -134,6 +149,11 @@ export async function earnSnapshot(ctx: Context, scan: boolean): Promise<EarnSna
     spotQuotes().catch(() => new Map()),
   ]);
   if (prefs.error || ledger.error) throw new Error("Earn records unavailable");
+  const repairs = await Promise.all(ledger.data.filter((row) => row.id !== latest?.id &&
+    row.action !== "send" && row.failure === "accounting-unavailable").slice(-3)
+    .map((row) => reconcile(ctx, row).catch(() => row)));
+  const repaired = new Map(repairs.map((row) => [row.id, row]));
+  const confirmed = ledger.data.map((row) => repaired.get(row.id) ?? row);
   const scanIncomplete = scan && !(await scanIncoming(ctx, view).then(() => true, () => false));
   const incoming = await ctx.service.from("earn_deposits").select("*").eq("user_id", ctx.userId).eq("wallet", ctx.wallet)
     .order("slot", { ascending: false }).order("signature").limit(30);
@@ -150,24 +170,29 @@ export async function earnSnapshot(ctx: Context, scan: boolean): Promise<EarnSna
     if (asset === "JUP") return defaults;
     const shares = view.total(new PublicKey(receiptMints[asset]));
     const spendableShares = view.usable(new PublicKey(receiptMints[asset]));
-    const pool = flags.deposits || shares > 0n || pref ? await lendPool(ctx.rpc, asset).catch(() => null) : null;
+    const [pool, solLimits] = await Promise.all([
+      flags.deposits || shares > 0n || pref ? lendPool(ctx.rpc, asset).catch(() => null) : null,
+      asset === "SOL" && (flags.deposits || flags.sends)
+        ? solSpendLimits(ctx.rpc, ctx.owner, view, flags.deposits).catch(() => null) : null,
+    ]);
     const value = pool ? shares * pool.assetsPerUnit / pool.unit : shares === 0n ? 0n : null;
     const price = freshPrice(quotes.get(info.id), Date.parse(asOf));
     const rate = recentApy(pool?.rate ?? null, Date.now());
     const spendableValue = pool ? spendableShares * pool.assetsPerUnit / pool.unit : null;
     const maxRedeem = spendableValue?.toString() ?? null;
-    const ledgerRows = ledger.data.filter((row) => row.asset === asset);
-    const earned = value === null || ledger.data.length === 1000 ? null : earningsFor(ledgerRows, shares, value);
-    const available = BigInt(walletAmount) + BigInt(wrappedSol ?? "0");
+    const ledgerRows = confirmed.filter((row) => row.asset === asset);
+    const earned = value === null || confirmed.length === 1000 ? null : earningsFor(ledgerRows, shares, value);
+    const available = asset === "SOL" ? solLimits?.deposit : BigInt(walletAmount);
     const headroom = value === null ? 0n : launchCap(asset) - value;
-    const depositLimit = flags.deposits && rate ? (headroom <= 0n ? 0n : available < headroom ? available : headroom) : null;
+    const depositLimit = flags.deposits && rate && available !== undefined
+      ? (headroom <= 0n ? 0n : available < headroom ? available : headroom) : null;
     const autoSinceSlot = pref?.auto_since_slot;
     const candidate = flags.auto && depositLimit && autoSinceSlot != null ? incoming.data.find((row) =>
       row.asset === asset && row.slot > autoSinceSlot && !ledgerRows.some((record) => record.deposit_signature === row.signature)) : null;
     const credit = candidate ? BigInt(candidate.amount) : 0n;
     const suggested = depositLimit !== null && depositLimit < credit ? depositLimit : credit;
     const dollars = (raw: bigint) => price === null ? null : Number(decimalAmount(raw, info.decimals)) * price;
-    return { ...defaults, shares: shares.toString(), earningAmount: value?.toString() ?? null,
+    return { ...defaults, nativeSendLimit: solLimits?.send.toString(), shares: shares.toString(), earningAmount: value?.toString() ?? null,
       earningUsd: value === null ? null : value === 0n ? 0 : dollars(value), earned, earnedUsd: earned ? dollars(BigInt(earned.total)) : null,
       rate, maxRedeem, depositLimit: depositLimit?.toString() ?? null, optedIn: !!pref, auto: autoSinceSlot != null, goalId: pref?.goal_id ?? null,
       suggestion: candidate && suggested > 0n ? { signature: candidate.signature, amount: suggested.toString() } : null };
@@ -257,14 +282,13 @@ export async function submitEarn(ctx: Context, id: string, signed: string) {
   if (!signedTransaction) throw new EarnRequestError("Wallet signature could not be verified. Review the transaction again.");
   row = await reconcile(ctx, row);
   const firstSubmission = row.status === "prepared";
-  if (firstSubmission) {
-    const claimed = await replaceTransaction(ctx, row, { status: "pending", signature: signedTransaction.signature });
-    if (!claimed) return review(await getTransaction(ctx, id) ?? row);
-    row = claimed;
-  } else if (Date.now() - Date.parse(row.updated_at) < earnRpcTimeoutMs + 3_000) {
+  if (!firstSubmission && (row.status !== "pending" || row.signature !== signedTransaction.signature ||
+      Date.now() - Date.parse(row.updated_at) < earnResubmitDelayMs)) {
     return review(row);
   }
-  if (row.status !== "pending" || row.signature !== signedTransaction.signature) return review(row);
+  const claimed = await replaceTransaction(ctx, row, firstSubmission ? { status: "pending", signature: signedTransaction.signature } : {});
+  if (!claimed) return review(await getTransaction(ctx, id) ?? row);
+  row = claimed;
   // The signature is persisted before submission. Re-sends use the identical wire bytes and signature.
   try {
     await ctx.rpc.sendRawTransaction(signedTransaction.bytes, { maxRetries: 3, preflightCommitment: "confirmed" });

@@ -199,7 +199,8 @@ export function CareFund({ goals, browseLinks, embeddedAddress, earn }: {
   const account = accounts.find(({ address }) => address === selectedAddress) ?? accounts[0];
   const usesEmbedded = Boolean(embeddedAddress && selectedEmbedded === embeddedAddress);
   const address = usesEmbedded ? embeddedAddress : account?.address;
-  const requestKey = address ? [address, version].join(":") : "";
+  const walletAmounts = usesEmbedded ? earn?.positions.map(({ walletAmount, wrappedSol }) => walletAmount + "/" + (wrappedSol ?? "")).join(",") : "";
+  const requestKey = address ? [address, version, walletAmounts].join(":") : "";
   const activeResult = result?.key === requestKey ? result : null;
   const portfolio = activeResult?.portfolio;
   const pending = Boolean(requestKey && !activeResult);

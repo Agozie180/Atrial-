@@ -19,6 +19,10 @@ export function localEmailOrigin() {
   return loopbackOrigin(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000");
 }
 
+export function localEmailInbox() {
+  return localEmailOrigin() && loopbackOrigin(process.env.ATRIAL_LOCAL_INBOX_URL || "http://localhost:54324");
+}
+
 export function fetchSupabase(input: RequestInfo | URL, init?: RequestInit) {
   const options = { ...init, cache: "no-store" as const };
   const url = new URL(input instanceof Request ? input.url : input);

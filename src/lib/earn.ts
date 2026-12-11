@@ -2,6 +2,7 @@ import type { EarnAction, EarnAsset, EarnFailure, EarnStatus, EarnTransaction } 
 import { assets, decimalAmount } from "./portfolio";
 
 export const earnAssets = ["SOL", "USDC", "USDT", "JUP"] as const;
+export const earnResubmitDelayMs = 14_000;
 export type LendingAsset = Exclude<EarnAsset, "JUP">;
 export const lendingProgram = "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9";
 export const liquidityProgram = "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC";
@@ -74,6 +75,7 @@ export type EarnPosition = {
   asset: EarnAsset;
   walletAmount: string;
   wrappedSol?: string;
+  nativeSendLimit?: string;
   depositLimit: string | null;
   shares: string;
   earningAmount: string | null;

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, ExternalLink, RefreshCw } from "lucide-react";
 import type { EarnAction, EarnAsset, GoalWithCare } from "@/lib/database.types";
-import { assetInfo, displayAmount, rawAmount, recentApy, type EarnPosition, type EarnReview, type EarnSnapshot } from "@/lib/earn";
+import { assetInfo, displayAmount, earnResubmitDelayMs, rawAmount, recentApy, type EarnPosition, type EarnReview, type EarnSnapshot } from "@/lib/earn";
 import { estimatedMoney } from "@/lib/portfolio";
 
 export type EarnCommand =
@@ -52,10 +52,14 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
   const working = useRef(false);
   const revision = useRef(0);
   const reviewStatus = useRef<EarnReview | null>(null);
+  const signedApproval = useRef<{ id: string; wire: string; retryAt: number } | null>(null);
   const transaction = useRef<HTMLDivElement>(null);
   const focusTransaction = useRef(false);
 
   const showReview = useCallback((value: EarnReview | null) => {
+    if (value?.id !== signedApproval.current?.id || (value?.status !== "prepared" && value?.status !== "pending")) {
+      signedApproval.current = null;
+    }
     reviewStatus.current = value;
     setReview(value);
   }, []);
@@ -88,11 +92,18 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
     const controller = new AbortController();
     let reading = false;
     const timer = window.setInterval(async () => {
-      if (reading) return;
+      if (reading || working.current) return;
       reading = true;
       try {
-        const next = await transport({ op: "status", id }, controller.signal) as EarnReview;
-        if (!controller.signal.aborted) {
+        const approval = signedApproval.current;
+        const statusRequest = { op: "status", id } as const;
+        const signal = controller.signal;
+        const next = await (approval?.id === id && Date.now() >= approval.retryAt
+          ? transport({ op: "submit", id, wire: approval.wire }, signal)
+            .catch(() => transport(statusRequest, signal))
+            .finally(() => { approval.retryAt = Date.now() + earnResubmitDelayMs; })
+          : transport(statusRequest, signal)) as EarnReview;
+        if (!signal.aborted && !working.current && reviewStatus.current?.id === id && reviewStatus.current.status === "pending") {
           showReview(next);
           if (next.status !== "pending") void load().catch(() => undefined);
         }
@@ -157,16 +168,31 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
 
   function approve(current: EarnReview) {
     return run(async () => {
+      if (current.status === "pending") {
+        current = await transport({ op: "status", id: current.id }) as EarnReview;
+        showReview(current);
+        if (current.status !== "pending") {
+          await load();
+          return;
+        }
+      }
       if (!current.wire) throw new Error("This approval expired. Refresh the transaction status.");
-      let signed: string;
-      try { signed = await sign(current.wire); }
+      let signed = signedApproval.current?.id === current.id ? signedApproval.current.wire : null;
+      try { signed ??= await sign(current.wire); }
       catch { throw new Error(demo ? "Simulated signature declined. You can retry or cancel." : "Wallet approval was declined or unavailable. You can retry or cancel."); }
-      try { showReview(await transport({ op: "submit", id: current.id, wire: signed }) as EarnReview); }
+      const approval = { id: current.id, wire: signed, retryAt: Date.now() + earnResubmitDelayMs };
+      if (!demo) signedApproval.current = approval;
+      try {
+        const next = await transport({ op: "submit", id: current.id, wire: signed }) as EarnReview;
+        showReview(next);
+        if (next.status === "confirmed" || next.failure === "chain-rejected") await load().catch(() => undefined);
+      }
       catch (failure) {
         const latest = await transport({ op: "status", id: current.id }).catch(() => null) as EarnReview | null;
         if (latest) showReview(latest);
         throw failure;
       }
+      finally { approval.retryAt = Date.now() + earnResubmitDelayMs; }
     });
   }
 
@@ -188,7 +214,9 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
 
   const draftBalance = draft ? (draft.action === "deposit" ? draft.position.depositLimit ?? "0" :
     draft.action === "withdraw" ? draft.position.maxRedeem ?? "0" :
-      wrapped ? draft.position.wrappedSol ?? "0" : draft.position.walletAmount) : "0";
+      draft.position.asset === "SOL"
+        ? (wrapped ? draft.position.wrappedSol : draft.position.nativeSendLimit) ?? "0"
+        : draft.position.walletAmount) : "0";
   const issue = error && <p role="alert" className="form-message error-message">{error}</p>;
   return <section className="panel section-stack earn-panel" aria-label={demo ? "Simulated Care Fund Earn" : "Care Fund Earn"}>
     <div className="panel-heading earn-heading"><div><h2>{demo ? "Simulated Care Fund Earn" : "Care Fund Earn"}</h2>
@@ -259,7 +287,8 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
           {snapshot.flags.sends && !demo && <button type="button" className="button secondary small-button" disabled={busy || locked || !spendable} onClick={() => begin(position, "send")}>Send {asset}</button>}
         </div>
         {snapshot.flags.deposits && position.optedIn && spendable && !canDeposit &&
-          <p className="small muted">{rate ? "This position has reached its deposit limit." : "The pool quote is unavailable. Refresh Earn to try again."}</p>}
+          <p className="small muted">{position.depositLimit === null ? "The pool or fee quote is unavailable. Refresh Earn to try again." :
+            asset === "SOL" ? "Check the deposit limit and keep native SOL for network fees and account rent." : "This position has reached its deposit limit."}</p>}
         {!spendable && asset !== "JUP" && <p className="small muted">No spendable {asset} in this wallet.</p>}
       </article>;
     })}</div>}
@@ -269,12 +298,14 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
       {draft.action !== "redeem" ? <>
         <label className="field"><span>Amount ({draft.position.asset})</span><input required inputMode="decimal" maxLength={32} value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
         <div className="wallet-controls">{[25, 50, 100].map((percent) => <button type="button" className="button secondary small-button" key={percent}
+          disabled={draftBalance === "0"}
           onClick={() => setAmount(displayAmount((BigInt(draftBalance) * BigInt(percent) / 100n).toString(), draft.position.asset))}>{percent}%</button>)}</div>
       </> : <p className="small muted">Redeem all available receipt shares to your Atrial wallet.</p>}
       {!demo && draft.action === "deposit" && draft.position.asset !== "SOL" &&
         <p className="small muted">Your Atrial wallet needs native SOL for the network fee and any token-account rent.</p>}
       {draft.action === "send" && <>
         <p className="small muted">Solana mainnet only. Check that the recipient supports the asset. Confirmed transfers are irreversible.</p>
+        {draft.position.asset === "SOL" && !wrapped && <p className="small muted">Percentage shortcuts reserve native SOL for the network fee and minimum balance.</p>}
         {draft.position.asset === "SOL" && draft.position.wrappedSol !== "0" && <label className="small"><input type="checkbox" checked={wrapped} onChange={(event) => setWrapped(event.target.checked)} /> Send wrapped SOL</label>}
         <label className="field"><span>Destination Solana address</span><input autoComplete="off" required maxLength={44} value={destination} onChange={(event) => setDestination(event.target.value)} /></label>
         <label className="field"><span>Confirm destination address</span><input autoComplete="off" required maxLength={44} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /></label>
@@ -305,6 +336,11 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
           {busy ? "Waiting for approval…" : demo ? "Approve simulation" : "Approve in Privy"}
         </button>
         <button type="button" className="button secondary small-button" disabled={busy} onClick={() => run(async () => showReview(await transport({ op: "cancel", id: review.id }) as EarnReview))}>Cancel approval</button>
+      </div>}
+      {!demo && review.status === "pending" && review.wire && <div className="wallet-controls">
+        <button type="button" className="button secondary small-button" disabled={busy} onClick={() => approve(review)}>
+          {busy ? "Checking transaction…" : "Retry same transaction"}
+        </button>
       </div>}
     </div>}
     </div>}
