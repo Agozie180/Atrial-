@@ -85,7 +85,14 @@ test("public entry points are responsive and private routes require authenticati
   await expect(page.getByRole("img", { name: /woman taking a quiet moment/i })).toBeVisible();
   await page.screenshot({ path: info.outputPath("landing-desktop.png"), fullPage: true, caret: "initial" });
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole("link", { name: "Get started" })).toBeVisible();
+  const getStarted = page.getByRole("banner").getByRole("button", { name: "Get started" });
+  const authDialog = page.getByRole("dialog", { name: "Continue to Atrial" });
+  await getStarted.click();
+  await expect(authDialog).toBeVisible();
+  await expect(page).toHaveURL(baseURL + "/");
+  await page.keyboard.press("Escape");
+  await expect(authDialog).toBeHidden();
+  await expect(getStarted).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
   await page.screenshot({ path: info.outputPath("landing-mobile.png"), fullPage: true, caret: "initial" });
   await page.goto("/dashboard");
@@ -113,7 +120,9 @@ test("public entry points are responsive and private routes require authenticati
   for (const path of ["/sign-in", "/sign-up"]) {
     const response = await page.goto(path);
     expect(response?.headers()["referrer-policy"]).toBe("strict-origin");
-    await expect(page.locator('input[type="email"], input[type="password"], input[name="display_name"]')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/sign-in$/);
+    await expect(page.getByRole("button", { name: "Get started" })).toBeVisible();
+    await expect(authDialog).toBeHidden();
   }
   expect((await page.request.get("/auth/confirm")).headers()["referrer-policy"]).toBe("strict-origin");
 });
@@ -581,7 +590,7 @@ test("a Family care link guides the owner and only works for the invited email",
     await recipient.goto(invite);
     const signInUrl = new URL(`/sign-in?next=${encodeURIComponent(invite)}`, baseURL).href;
     await expect(recipient).toHaveURL(signInUrl);
-    await expect(recipient.getByRole("heading", { name: "Sign in to accept your invitation." })).toBeVisible();
+    await expect(recipient.getByRole("heading", { name: "Accept your caregiver invitation." })).toBeVisible();
     await signIn(recipient, other.email);
     await recipient.goto("/family");
     await expect(recipient.getByRole("link", { name: "Review invitation" })).toHaveCount(0);

@@ -22,6 +22,6 @@ export default async function Confirm({ searchParams }: QueryPage) {
       <input name="token" type="hidden" value={token} /><input name="type" type="hidden" value={type} />
       <input name="next" type="hidden" value={safeNext(query.next)} />
     </ActionForm>}
-    <p className="auth-switch"><Link href="/sign-in">Back to sign in</Link></p>
+    <p className="auth-switch"><Link href="/sign-in">Get started</Link></p>
   </AuthScreen>;
 }

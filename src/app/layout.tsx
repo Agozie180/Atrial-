@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/instrument-sans";
 import "@fontsource/instrument-serif/400.css";
 import "@fontsource/instrument-serif/400-italic.css";
@@ -10,6 +10,8 @@ export const metadata: Metadata = {
   applicationName: "Atrial",
   icons: { icon: "/icon-192.png", apple: "/icon-192.png" },
 };
+
+export const viewport: Viewport = { colorScheme: "light", themeColor: "#FFFFFF" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return <html lang="en" data-scroll-behavior="smooth"><body>{children}</body></html>;

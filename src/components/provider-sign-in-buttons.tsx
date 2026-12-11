@@ -8,16 +8,15 @@ const methods = {
 
 type Provider = keyof typeof methods;
 
-export function ProviderSignInButtons({ onChoose, disabled, describedBy }: {
-  onChoose?: (provider: Provider) => void;
+export function ProviderSignInButtons({ onChoose, disabled, walletLabel }: {
+  onChoose: (provider: Provider) => void;
   disabled?: boolean;
-  describedBy?: string;
+  walletLabel?: string;
 }) {
   function button(provider: Provider) {
     const { label, icon } = methods[provider];
-    return <button type="button" className="button secondary" disabled={disabled || !onChoose} aria-describedby={describedBy}
-      onClick={onChoose ? () => onChoose(provider) : undefined}>
-      <Image src={icon} alt="" width={18} height={18} />{label}
+    return <button type="button" className="button secondary" disabled={disabled} onClick={() => onChoose(provider)}>
+      <Image src={icon} alt="" width={18} height={18} />{provider === "solana" && walletLabel ? walletLabel : label}
     </button>;
   }
 

@@ -78,7 +78,7 @@ export function ReceiveWallet({ address, onRefresh, trackIncoming = false }: { a
         </div>
         {copy && <p className="small" role="status">{copy}</p>}
         {status && <p className="small" role="status">{status}</p>}
-        {balances && <p className="small muted wrap-content">{balances.map(({ asset, amount }) => amount + " " + asset.symbol).join(" · ") || "No confirmed balance in supported assets."}</p>}
+        {balances && <p className="small wrap-content">{balances.map(({ asset, amount }) => amount + " " + asset.symbol).join(" · ") || "No confirmed balance in supported assets."}</p>}
         {!!incoming.length && <ul className="small"><li><strong>Recent finalized incoming transfers</strong></li>
           {incoming.map(({ signature, asset, amount }) => <li key={signature + asset}>{displayAmount(amount, asset)} {asset} · <a className="text-link"
             href={"https://explorer.solana.com/tx/" + signature} target="_blank" rel="noreferrer">Solana Explorer</a></li>)}

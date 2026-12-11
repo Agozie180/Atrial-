@@ -41,12 +41,12 @@ function shortAddress(address: string) {
 function HoldingRow({ holding }: { holding: Holding }) {
   const { asset, amount, market, valueUsd } = holding;
   return <li className="holding">
-    <span aria-hidden="true" className="icon-tile mint token-symbol">{asset.symbol}</span>
+    <span aria-hidden="true" className="icon-tile token-symbol">{asset.symbol}</span>
     <div className="row-copy">
       <h3 className="small">{market?.name ?? asset.name}</h3>
-      <p className="small muted wrap-content">{amount} {asset.symbol}</p>
-      {market?.price != null && <p className="small muted">{unitPrice(market.price)} per {asset.symbol}
-        {market.change24h != null && <> · {percent(market.change24h)} (24h)</>}</p>}
+      <p className="small wrap-content">{amount} {asset.symbol}</p>
+      {market?.price != null && <p className="small muted"><span className="fund-value">{unitPrice(market.price)}</span> per {asset.symbol}
+        {market.change24h != null && <> · <span className="fund-value">{percent(market.change24h)}</span> (24h)</>}</p>}
     </div>
     <div className="row-meta">
       <strong>{valueUsd == null ? "Price unavailable" : estimatedMoney(valueUsd)}</strong>
@@ -83,16 +83,17 @@ function HistoricalChart({ portfolio, days, changeDays, pending }: {
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <AreaChart data={series} margin={{ top: 10, right: 10, left: 5, bottom: 3 }}>
               <defs><linearGradient id="portfolio-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#3b9b74" stopOpacity={.32} /><stop offset="100%" stopColor="#3b9b74" stopOpacity={.03} />
+                <stop offset="0%" stopColor="var(--ink)" stopOpacity={.16} /><stop offset="100%" stopColor="var(--ink)" stopOpacity={.03} />
               </linearGradient></defs>
-              <CartesianGrid stroke="#e1ede5" vertical={false} />
+              <CartesianGrid stroke="var(--line)" vertical={false} />
               <XAxis dataKey="time" type="number" scale="time" domain={["dataMin", "dataMax"]} minTickGap={20}
-                tickLine={false} axisLine={false} tick={{ fill: "#52665d" }}
+                tickLine={false} axisLine={false} tick={{ fill: "var(--ink)" }}
                 tickFormatter={(time: number) => formatDay(new Date(time).toISOString().slice(0, 10), { day: "numeric", month: "short" })} />
-              <YAxis width="auto" tickLine={false} axisLine={false} tick={{ fill: "#52665d" }} tickFormatter={chartMoney} />
+              <YAxis width="auto" tickLine={false} axisLine={false} tick={{ fill: "var(--ink)" }} tickFormatter={chartMoney} />
               <Tooltip formatter={(value) => [estimatedMoney(Number(value)), "Estimated value"]}
-                labelFormatter={(time) => formatDay(new Date(Number(time)).toISOString().slice(0, 10))} />
-              <Area type="linear" dataKey="value" name="Estimated value" stroke="#247656" strokeWidth={2.3}
+                labelFormatter={(time) => formatDay(new Date(Number(time)).toISOString().slice(0, 10))}
+                itemStyle={{ color: "var(--ink)" }} />
+              <Area type="linear" dataKey="value" name="Estimated value" stroke="var(--ink)" strokeWidth={2.3}
                 fill="url(#portfolio-fill)" isAnimationActive={false} />
             </AreaChart>
           </ResponsiveContainer>
@@ -140,7 +141,7 @@ function Goals({ goals, portfolio, days, connected, pending, earn }: {
           ? allocated.reduce((total, position) => total + (position.earningUsd ?? 0), 0) : null;
         return <article className="goal-card" key={goal.id}>
           <div className="card-top">
-            <div><h3>{goal.name}</h3><p className="small muted">{money(goal.target_usd)} target
+            <div><h3>{goal.name}</h3><p className="small muted"><span className="fund-value">{money(goal.target_usd)}</span> target
               {goal.target_date && <> · {formatDay(goal.target_date)}</>}</p></div>
             <Link href={"/care-fund?edit=" + goal.id} className="button secondary small-button" aria-label={"Edit " + goal.name}>Edit</Link>
           </div>
@@ -149,24 +150,26 @@ function Goals({ goals, portfolio, days, connected, pending, earn }: {
           </p>}
           <progress className="goal-progress" max={goal.target_usd} value={Math.min(goal.target_usd, goal.saved_usd)}
             aria-label={goal.name + " savings progress"} />
-          <p className="small muted"><strong>{money(goal.saved_usd)} saved</strong>{" · "}{leftToSave > 0 ? money(leftToSave) + " left to save" : "Savings target reached"}</p>
+          <p className="small muted"><strong>{money(goal.saved_usd)} saved</strong> · {leftToSave > 0 ?
+            <><span className="fund-value">{money(leftToSave)}</span> left to save</> : "Savings target reached"}</p>
           {!!allocated.length && <div className="goal-wallet">
             <p className="small"><strong>Allocated Earn coverage</strong></p>
-            <p className="small muted">{allocatedValue === null ? "Current pricing or position values are incomplete." :
-              `${estimatedMoney(allocatedValue)} in assigned earning positions · ${percent(allocatedValue / goal.target_usd * 100)} of target`}</p>
+            <p className="small muted">{allocatedValue === null ? "Current pricing or position values are incomplete." : <>
+              <span className="fund-value">{estimatedMoney(allocatedValue)}</span> in assigned earning positions · <span className="fund-value">{percent(allocatedValue / goal.target_usd * 100)}</span> of target
+            </>}</p>
             <p className="small muted">A position can be assigned to one goal. The estimate uses the position’s value before fees and liquidity limits.</p>
           </div>}
           {connected && <div className="goal-wallet">
             <p className="small"><strong>Wallet-only coverage</strong></p>
-            {coverage ? <p className="small muted">{percentCovered} covered · {coverage.remaining === 0 ? "Target covered" :
-              (coverage.remaining < .01 ? "<$0.01" : money(coverage.remaining)) + " wallet-only shortfall"}</p> :
+            {coverage ? <p className="small muted"><span className="fund-value">{percentCovered}</span> covered · {coverage.remaining === 0 ? "Target covered" :
+              <><span className="fund-value">{coverage.remaining < .01 ? "<$0.01" : money(coverage.remaining)}</span> wallet-only shortfall</>}</p> :
               <p className="small muted">{pending ? "Getting the latest balance and prices…" :
                 portfolio ? "Coverage needs a recent price for each supported holding." : "Wallet data is unavailable. Refresh balances to retry."}</p>}
             <p className="small muted">Compares the available wallet balance with the full target. Recorded savings and Earn positions are tracked separately.</p>
             {historical && <div className="goal-history">
               <p className="small"><strong>{historical.coveredDays} of {historical.pricedDays} priced days covered</strong></p>
               <p className="small muted">Current holdings at daily prices over the last {days} days.</p>
-              {historical.largestGap > 0 && <p className="small muted">Largest wallet-only shortfall {historical.largestGap < .01 ? "<$0.01" : money(historical.largestGap)}</p>}
+              {historical.largestGap > 0 && <p className="small muted">Largest wallet-only shortfall <span className="fund-value">{historical.largestGap < .01 ? "<$0.01" : money(historical.largestGap)}</span></p>}
             </div>}
           </div>}
         </article>;
@@ -355,11 +358,11 @@ export function CareFund({ goals, browseLinks, embeddedAddress, earn }: {
       </section>
       {address && <section className="panel">
         <div className="panel-heading"><div><h2>Estimated wallet value</h2><p>Supported holdings · USD</p></div>
-          <IconTile icon={Landmark} tone="sky" /></div>
+          <IconTile icon={Landmark} /></div>
         {pending ? <div className="empty-state" role="status"><LoaderCircle className="spin" size={23} />Loading confirmed balances and market data…</div> :
           portfolio ? <>
             <p className="portfolio-value">{portfolio.estimatedUsd == null ? "Price incomplete" : estimatedMoney(portfolio.estimatedUsd)}</p>
-            {portfolio.estimatedUsd == null && <p className="small muted">Priced subtotal {estimatedMoney(portfolio.pricedSubtotalUsd)}. Some market prices are missing or out of date.</p>}
+            {portfolio.estimatedUsd == null && <p className="small muted">Priced subtotal <span className="fund-value">{estimatedMoney(portfolio.pricedSubtotalUsd)}</span>. Some market prices are missing or out of date.</p>}
             <p className="small muted">Balances checked <time dateTime={portfolio.asOf}>{new Date(portfolio.asOf).toISOString().slice(11, 16)} UTC</time></p>
             {portfolio.holdings.length ? <ul className="holdings-list section-gap">{portfolio.holdings.map((holding) =>
               <HoldingRow key={holding.asset.id} holding={holding} />)}</ul> :

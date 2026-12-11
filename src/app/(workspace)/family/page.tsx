@@ -110,7 +110,7 @@ export default async function Family({ searchParams }: QueryPage) {
         {shared.map((profile) => {
           const membership = access.data.find((entry) => entry.care_profile_id === profile.id && entry.caregiver_id === user.id);
           return <article className="list-card" key={profile.id}>
-            <div className="card-top"><IconTile icon={HeartHandshake} tone="sky" /><div><h3>{profile.name}</h3>
+            <div className="card-top"><IconTile icon={HeartHandshake} /><div><h3>{profile.name}</h3>
               {membership && <p className="muted">{accessLabel(membership.permission)}</p>}</div></div>
             <div className="card-actions">
               <ActionForm action={switchProfile}><input type="hidden" name="profile_id" value={profile.id} />
@@ -124,7 +124,7 @@ export default async function Family({ searchParams }: QueryPage) {
           </article>;
         })}
         {incoming.map((invite) => <article className="list-card family-invitation" key={invite.id}>
-          <div className="card-top"><IconTile icon={ShieldCheck} tone="sky" /><div><h3>Caregiver invitation</h3>
+          <div className="card-top"><IconTile icon={ShieldCheck} /><div><h3>Caregiver invitation</h3>
             <p className="muted">{accessLabel(invite.permission)} · expires {formatWhen(invite.expires_at, personal.time_zone)}</p></div></div>
           <div className="card-actions"><Link className="button primary small-button" href={"/invite/" + invite.id}>
             Review invitation <ArrowRight size={15} />

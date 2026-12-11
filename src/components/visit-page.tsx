@@ -76,7 +76,7 @@ function VisitCard({ entry, canManage, canPlan, profile, now, parentName, goalId
   const href = appointment ? "/appointments" : "/tests";
   return <article className="list-card" id={"entry-" + entry.id}>
     <div className="entry-top">
-      <IconTile icon={appointment ? CalendarDays : FlaskConical} tone={appointment ? "sky" : "lilac"} />
+      <IconTile icon={appointment ? CalendarDays : FlaskConical} />
       <div>
         <h2>{name}</h2><p className="muted wrap-content">{site}</p>
         {appointment?.follow_up_to && <p className="muted wrap-content">{parentName ? "Follow-up to " + parentName : "Follow-up visit"}</p>}

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  ArrowDownLeft, ArrowLeft, ArrowRight, Bell, CalendarDays, CheckCircle2, ClipboardList,
+  ArrowDownLeft, ArrowLeft, ArrowRight, Bell, CalendarDays, Check, CheckCircle2, ClipboardList,
   FlaskConical, HeartPulse, Pill, type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -30,7 +30,7 @@ export function EmptyState({ icon: Icon, title, text, action, heading: Heading =
   heading?: "h2" | "h3";
 }) {
   return <div className="empty-state">
-    <span className="icon-tile mint"><Icon size={22} strokeWidth={1.8} /></span>
+    <span className="icon-tile"><Icon size={22} strokeWidth={1.8} /></span>
     <Heading>{title}</Heading><p>{text}</p>{action}
   </div>;
 }
@@ -47,18 +47,21 @@ const statusNames: Record<string, string> = {
 };
 
 export function Status({ status }: { status: string }) {
-  return <span className={"status status-" + status}>{statusNames[status] ?? status}</span>;
+  return <span className={"status status-" + status}>
+    {status === "taken" && <Check size={12} strokeWidth={2.5} aria-hidden="true" />}
+    {statusNames[status] ?? status}
+  </span>;
 }
 
-export function IconTile({ icon: Icon, tone = "mint" }: { icon: LucideIcon; tone?: string }) {
-  return <span className={"icon-tile " + tone}><Icon aria-hidden="true" size={21} strokeWidth={1.8} /></span>;
+export function IconTile({ icon: Icon }: { icon: LucideIcon }) {
+  return <span className="icon-tile"><Icon aria-hidden="true" size={21} strokeWidth={1.8} /></span>;
 }
 
 export const eventStyles = {
-  appointment: { icon: CalendarDays, tone: "sky", label: "Appointment" },
-  test: { icon: FlaskConical, tone: "lilac", label: "Medical test" },
-  medication: { icon: Pill, tone: "mint", label: "Medication" },
-  record: { icon: ClipboardList, tone: "sand", label: "Health record" },
+  appointment: { icon: CalendarDays, label: "Appointment" },
+  test: { icon: FlaskConical, label: "Medical test" },
+  medication: { icon: Pill, label: "Medication" },
+  record: { icon: ClipboardList, label: "Health record" },
 };
 
 export function ActivityRow({ event, details = false, action, heading: Heading = "h3" }: {
@@ -69,7 +72,7 @@ export function ActivityRow({ event, details = false, action, heading: Heading =
 }) {
   const style = eventStyles[event.kind];
   return <li className="activity-row">
-    <IconTile icon={style.icon} tone={style.tone} />
+    <IconTile icon={style.icon} />
     <div className="row-copy">
       <p className="small muted">{style.label}</p><Heading>{event.title}</Heading>
       {(details || event.kind !== "record") && <p className="wrap-content muted">{event.detail}</p>}

@@ -2,20 +2,25 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AuthScreen } from "@/components/auth-screen";
-import { PrivyAuthOption } from "@/components/privy-auth-option";
+import { GetStarted } from "@/components/get-started";
+import { PublicAuth } from "@/components/public-auth";
 import type { QueryPage } from "@/components/ui";
-import { authLink, safeNext } from "@/lib/auth-paths";
+import { safeNext } from "@/lib/auth-paths";
 import { session } from "@/lib/session";
 
-export const metadata: Metadata = { title: "Sign in" };
+export const metadata: Metadata = { title: "Get started" };
 
 export default async function SignIn({ searchParams }: QueryPage) {
   const next = safeNext((await searchParams).next);
   if (await session()) redirect(next);
   const invited = next.startsWith("/invite/");
-  return <AuthScreen title={invited ? "Sign in to accept your invitation." : "Welcome back."}
-    description={invited ? "Use the email address the profile owner invited." : "Sign in to your private care workspace."}>
-    <PrivyAuthOption next={next} intent="sign-in" />
-    <p className="auth-switch">New to Atrial? <Link href={authLink("/sign-up", next)}>Create an account</Link></p>
-  </AuthScreen>;
+  return <PublicAuth next={next}>
+    <AuthScreen title={invited ? "Accept your caregiver invitation." : "Welcome to Atrial."}
+      description={invited ? "Continue with the email address the profile owner invited." : "Access your private care workspace."}>
+      <div className="auth-options">
+        <GetStarted />
+        <Link href="/demo" className="text-link small">Try the judge demo</Link>
+      </div>
+    </AuthScreen>
+  </PublicAuth>;
 }

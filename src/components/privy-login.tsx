@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
-import { useLogin, useLoginWithEmail, useLoginWithOAuth, useLoginWithSiws, usePrivy } from "@privy-io/react-auth";
+import { useContext, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useLogin, useLoginWithEmail, useLoginWithOAuth, useLoginWithSiws, useModalStatus, usePrivy } from "@privy-io/react-auth";
 import { ArrowLeft, ExternalLink, LoaderCircle, Mail } from "lucide-react";
 import { StandardConnect, type StandardConnectFeature } from "@wallet-standard/features";
 import type { Wallet as StandardWallet, WalletAccount } from "@wallet-standard/base";
@@ -12,12 +12,25 @@ import { exchangePrivyAccount } from "@/lib/privy/client";
 import { email as emailSchema } from "@/lib/validation";
 import { walletBrowseLinks } from "@/lib/wallet-links";
 import { solanaAccounts, useStandardWallets } from "@/lib/wallet-standard";
+import { GetStartedContext, GetStartedDialog } from "./get-started";
 import { ProviderSignInButtons } from "./provider-sign-in-buttons";
 
 type Props = { intent: "sign-in"; next: string; linkedId?: string } | { intent: "link" };
 
+function focusInput(input: HTMLInputElement | null) {
+  input?.focus();
+}
+
+export function PrivyGetStarted({ next, children }: { next: string; children: ReactNode }) {
+  const { isOpen } = useModalStatus();
+  return <GetStartedDialog suspended={isOpen} content={<PrivyLogin intent="sign-in" next={next} />}>
+    {children}
+  </GetStartedDialog>;
+}
+
 export function PrivyLogin(props: Props) {
   const { ready, authenticated, user, logout } = usePrivy();
+  const openGetStarted = useContext(GetStartedContext);
   const busy = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -43,6 +56,7 @@ export function PrivyLogin(props: Props) {
       else window.location.assign(props.next);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Couldn’t finish signing in. Try again.");
+      openGetStarted?.();
       busy.current = false;
       setPending(false);
     }
@@ -50,8 +64,10 @@ export function PrivyLogin(props: Props) {
 
   const onComplete = ({ user }: { user: { id: string } }) => void exchange(user.id);
   function onLoginError(code: string) {
+    if (code === "exited_auth_flow") return;
     if (code === "disallowed_login_method") setError("This sign-in method is unavailable. Choose another method.");
-    else if (code !== "exited_auth_flow") setError("Couldn’t complete sign-in. Try again.");
+    else setError("Couldn’t complete sign-in. Try again.");
+    openGetStarted?.();
   }
   const { login } = useLogin({ onComplete, onError: onLoginError });
   const { initOAuth, loading: oauthLoading } = useLoginWithOAuth({ onComplete, onError: onLoginError });
@@ -124,6 +140,7 @@ export function PrivyLogin(props: Props) {
       return;
     }
     if (authenticated && user) await exchange(user.id);
+    else if (wallet && openGetStarted) login({ loginMethods: ["wallet"] });
     else if (wallet) { setWalletOrigin(window.location.origin); setMethod("wallet"); }
     else setMethod("email");
   }
@@ -140,21 +157,24 @@ export function PrivyLogin(props: Props) {
   const disabled = !ready || pending || oauthLoading;
 
   return <div className="privy-login">
+    {!ready && openGetStarted && <p className="small muted" role="status">Connecting to Privy…</p>}
     {(!method || authenticated) && <div className="sign-in-methods">
-      <button type="button" className="button primary" disabled={disabled} onClick={() => begin()}>
+      <button type="button" className={openGetStarted && !authenticated ? "button secondary" : "button primary"} disabled={disabled} onClick={() => begin()}>
         {pending ? <><LoaderCircle className="spin" size={17} aria-hidden="true" /> Connecting…</> : <>
           {!authenticated && <Mail size={18} aria-hidden="true" />}{label}
         </>}
       </button>
-      {props.intent === "sign-in" && !authenticated && <ProviderSignInButtons disabled={disabled} onChoose={(provider) => {
+      {props.intent === "sign-in" && !authenticated && <ProviderSignInButtons disabled={disabled} walletLabel={openGetStarted ? "Connect with wallet" : undefined} onChoose={(provider) => {
         if (provider === "solana") void begin(true);
         else void social(provider);
       }} />}
     </div>}
     {method === "email" && !authenticated && <form className="stack-form" onSubmit={emailSubmit} noValidate>
-      <label className="field"><span>Email address</span><input type="email" autoComplete="email" required maxLength={254}
+      <label className="field"><span>Email address</span><input ref={openGetStarted && !codeSent ? focusInput : undefined}
+        type="email" autoComplete="email" required maxLength={254}
         value={email} onChange={(event) => setEmail(event.target.value)} readOnly={codeSent} /></label>
-      {codeSent && <label className="field"><span>Verification code</span><input name="code" autoComplete="one-time-code" inputMode="numeric" required pattern="[0-9]{6}" maxLength={6} /></label>}
+      {codeSent && <label className="field"><span>Verification code</span><input ref={openGetStarted ? focusInput : undefined}
+        name="code" autoComplete="one-time-code" inputMode="numeric" required pattern="[0-9]{6}" maxLength={6} /></label>}
       <div className="wallet-controls"><button type="submit" className="button primary" disabled={pending}>{pending ? "Checking…" : codeSent ? "Verify code" : "Send sign-in code"}</button>
         {codeSent && <button type="button" className="button secondary" disabled={pending} onClick={() => { setCodeSent(false); setError(""); }}>Request another code</button>}
       </div>
