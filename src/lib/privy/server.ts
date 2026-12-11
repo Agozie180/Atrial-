@@ -6,13 +6,15 @@ import { internalAccountDomain, isInternalAccountEmail } from "@/lib/auth-paths"
 import type { Database } from "@/lib/database.types";
 import { supabaseConfig } from "@/lib/supabase/config";
 import { createServiceClient, createSupabase } from "@/lib/supabase/server";
+import { defaultPersonalProfileName } from "@/lib/validation";
 import { privyAppId } from "./config";
-import { googleAvatarMetadataKey, privyContact, privyUser, readGoogleAvatar, verifyPrivyAccessToken } from "./identity";
-import { isWalletAddress } from "../portfolio";
+import { googleAvatarMetadataKey, privyContact, privyUser, readGoogleProfile, verifyPrivyAccessToken } from "./identity";
+import { primaryEmbeddedSolanaAddress } from "./wallet";
 
 type ServiceClient = NonNullable<ReturnType<typeof createServiceClient>>;
 type Supabase = NonNullable<Awaited<ReturnType<typeof createSupabase>>>;
 type Exchange = { intent: "sign-in" | "link" | "sync-email"; timeZone: string; googleAccessToken?: string };
+type ProviderProfile = { name?: string; avatar?: string | null };
 
 const invalidSession = { status: 401, error: "Your Privy session expired. Sign in again." };
 const unavailable = { status: 503, error: "Privy sign-in is temporarily unavailable. Try again shortly." };
@@ -25,11 +27,11 @@ const success = { status: 200 };
 const privyApi = "https://api.privy.io";
 let jwks: ReturnType<typeof createRemoteJWKSet> | undefined;
 
-async function readPrivyUser(appId: string, appSecret: string, userId: string) {
+async function readPrivyUser(appId: string, appSecret: string, userId: string, timeout = 8_000) {
   const response = await fetch(privyApi + "/v1/users/" + encodeURIComponent(userId), {
     headers: { Authorization: "Basic " + Buffer.from(appId + ":" + appSecret).toString("base64"), "privy-app-id": appId },
     cache: "no-store",
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(timeout),
   });
   if (!response.ok) return null;
   const result = privyUser.safeParse(await response.json());
@@ -45,24 +47,40 @@ export async function verifiedEmbeddedWallet(supabase: Supabase, userId: string)
   if (!link.data) return null;
   const user = await readPrivyUser(appId, secret, link.data.privy_user_id);
   if (!user) throw new Error("Privy identity unavailable");
-  const accounts = user.linked_accounts.filter((account) => account.type === "wallet" && account.chain_type === "solana" &&
-    account.connector_type === "embedded" && account.wallet_client_type === "privy" && (account.wallet_index ?? 0) === 0 &&
-    account.address && isWalletAddress(account.address));
-  return accounts.length === 1 ? accounts[0].address ?? null : null;
+  return primaryEmbeddedSolanaAddress(user.linked_accounts.map((account) => ({
+    type: account.type, address: account.address, chainType: account.chain_type, connectorType: account.connector_type,
+    walletClientType: account.wallet_client_type, walletIndex: account.wallet_index,
+  })));
 }
 
 async function findAccount(service: ServiceClient, privyUserId: string) {
   return service.from("privy_accounts").select("user_id").eq("privy_user_id", privyUserId).maybeSingle();
 }
 
-async function startSession(service: ServiceClient, supabase: Supabase, userId: string, googleAvatar?: string | null) {
+async function hasDefaultProfileName(service: ServiceClient, userId: string) {
+  const result = await service.from("care_profiles").select("id").eq("owner_id", userId).eq("kind", "self")
+    .eq("name", defaultPersonalProfileName).abortSignal(AbortSignal.timeout(2_500)).maybeSingle();
+  return Boolean(result.data);
+}
+
+async function fillProfileName(service: ServiceClient, userId: string, name?: string) {
+  if (!name) return;
+  await service.from("care_profiles").update({ name }).eq("owner_id", userId).eq("kind", "self")
+    .eq("name", defaultPersonalProfileName).abortSignal(AbortSignal.timeout(2_500));
+}
+
+async function startSession(service: ServiceClient, supabase: Supabase, userId: string, profile: ProviderProfile) {
   const config = supabaseConfig();
   const account = await service.auth.admin.getUserById(userId);
   if (!config || account.error || !account.data.user?.email_confirmed_at || !account.data.user.email) return unavailable;
 
-  if (googleAvatar !== undefined && (account.data.user.app_metadata[googleAvatarMetadataKey] ?? null) !== googleAvatar) {
-    await service.auth.admin.updateUserById(userId, { app_metadata: { [googleAvatarMetadataKey]: googleAvatar } }).catch(() => null);
-  }
+  const { name, avatar } = profile;
+  await Promise.all([
+    fillProfileName(service, userId, name),
+    avatar !== undefined && (account.data.user.app_metadata[googleAvatarMetadataKey] ?? null) !== avatar
+      ? service.auth.admin.updateUserById(userId, { app_metadata: { [googleAvatarMetadataKey]: avatar } }).catch(() => null)
+      : null,
+  ]);
 
   const link = await service.auth.admin.generateLink({ type: "magiclink", email: account.data.user.email });
   if (link.error || link.data.user.id !== userId) return unavailable;
@@ -106,15 +124,20 @@ export async function exchangePrivySession(
   if (input.intent === "sync-email" && !linked.data) return conflict;
   const linkedSignIn = input.intent !== "sync-email" ? linked.data : null;
   const googleToken = input.intent === "sign-in" ? input.googleAccessToken : undefined;
-  if (linkedSignIn && current) return success;
-  if (linkedSignIn && !googleToken) return startSession(service, supabase, linkedSignIn.user_id);
-  if (current && input.intent === "sign-in") return conflict;
+  if (current && input.intent === "sign-in" && !linkedSignIn) return conflict;
 
-  const user = await readPrivyUser(appId, appSecret, privyUserId).catch(() => null);
-  const googleAvatar = user && googleToken ? await readGoogleAvatar(googleToken, user.linked_accounts) : undefined;
-  if (linkedSignIn) return startSession(service, supabase, linkedSignIn.user_id, googleAvatar);
-  if (!user) return unavailable;
-  const contact = privyContact(user.linked_accounts);
+  const user = !linkedSignIn || googleToken || await hasDefaultProfileName(service, linkedSignIn.user_id)
+    ? await readPrivyUser(appId, appSecret, privyUserId, linkedSignIn ? 3_500 : undefined).catch(() => null)
+    : null;
+  const google = user && googleToken ? await readGoogleProfile(googleToken, user.linked_accounts) : undefined;
+  const contact = user ? privyContact(user.linked_accounts) : null;
+  const profile = { name: contact?.name ?? google?.name, avatar: google?.avatar };
+  if (linkedSignIn) {
+    if (!current) return startSession(service, supabase, linkedSignIn.user_id, profile);
+    await fillProfileName(service, current.id, profile.name);
+    return success;
+  }
+  if (!contact) return unavailable;
   if (!contact.canSignIn) {
     return { status: 422, error: "Choose an enabled Privy sign-in method or connect a Solana wallet." };
   }
@@ -134,16 +157,19 @@ export async function exchangePrivySession(
       return { status: 409, error: "Use the Privy email code to verify the address on this Atrial account." };
     }
     const inserted = await service.from("privy_accounts").insert({ user_id: current.id, privy_user_id: privyUserId });
-    if (!inserted.error) return success;
-    if (inserted.error.code !== "23505") return unavailable;
-    const latest = await findAccount(service, privyUserId);
-    if (latest.error) return unavailable;
-    return latest.data?.user_id === current.id ? success : conflict;
+    if (inserted.error) {
+      if (inserted.error.code !== "23505") return unavailable;
+      const latest = await findAccount(service, privyUserId);
+      if (latest.error) return unavailable;
+      if (latest.data?.user_id !== current.id) return conflict;
+    }
+    await fillProfileName(service, current.id, profile.name);
+    return success;
   }
   if (contact.directEmail) {
     const claimed = await service.rpc("claim_privy_email", { email_address: contact.directEmail, privy_id: privyUserId });
     if (claimed.error) return unavailable;
-    if (claimed.data) return startSession(service, supabase, claimed.data, googleAvatar);
+    if (claimed.data) return startSession(service, supabase, claimed.data, profile);
   }
 
   const accountEmail = contact.email ?? subjectHash.slice(0, 48) +
@@ -152,12 +178,12 @@ export async function exchangePrivySession(
     email: accountEmail,
     email_confirm: true,
     app_metadata: { atrial_privy_user_id: privyUserId },
-    user_metadata: { display_name: contact.name, time_zone: input.timeZone },
+    user_metadata: { display_name: profile.name, time_zone: input.timeZone },
   });
   // A concurrent request may have registered this DID while createUser was in flight.
   const registered = await findAccount(service, privyUserId);
   if (registered.error) return unavailable;
-  if (registered.data) return startSession(service, supabase, registered.data.user_id, googleAvatar);
+  if (registered.data) return startSession(service, supabase, registered.data.user_id, profile);
   if (created.error?.code === "email_exists" || created.error?.code === "user_already_exists") return existingAccount;
   return unavailable;
 }

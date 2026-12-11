@@ -19,6 +19,8 @@ const reminder = (max: number) => z.union([
   z.string().regex(/^\d{1,5}$/).transform(Number).pipe(z.number().int().min(0).max(max)),
 ]);
 
+export const defaultPersonalProfileName = "My health";
+
 export const profileSchema = z.object({
   name: required(80, "Name"),
   relationship: optional(60),

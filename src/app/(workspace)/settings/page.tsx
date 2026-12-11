@@ -9,23 +9,23 @@ import { PrivyWalletSettings } from "@/components/privy-wallet";
 import { IconTile, PageHeading, Success, type QueryPage } from "@/components/ui";
 import { isInternalAccountEmail } from "@/lib/auth-paths";
 import { privyAppId } from "@/lib/privy/config";
-import { workspace } from "@/lib/session";
+import { linkedPrivyAccount, workspace } from "@/lib/session";
 import { timeZoneChoices } from "@/lib/time-zones";
 import { deleteAccount } from "@/lib/actions/account";
 
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function Settings({ searchParams }: QueryPage) {
-  const { supabase, user, personal, active } = await workspace();
-  const appId = privyAppId();
-  const account = appId ? await supabase.from("privy_accounts").select("privy_user_id").eq("user_id", user.id).maybeSingle() : null;
+  const [{ user, personal, active }, account] = await Promise.all([
+    workspace(), privyAppId() ? linkedPrivyAccount() : null,
+  ]);
   const verifiedEmail = user.email_confirmed_at && !isInternalAccountEmail(user.email) ? user.email : undefined;
   const query = await searchParams;
   return <>
     <PageHeading title="Settings" description="Manage your personal profile and account." />
     <Success>{query.notice === "saved" ? `Profile updated. Default time zone is ${timeZoneChoices(personal.time_zone).current.label}.` : null}</Success>
     <div className="settings-grid">
-      <section className="panel section-stack"><h2 className="subheading">Personal profile</h2>
+      <section className="panel section-stack" id="personal-profile"><h2 className="subheading">Personal profile</h2>
         <ProfileForm profile={personal} zone={personal.time_zone} />
         {active.id !== personal.id && <p className="small muted">Change a dependant’s time zone in <Link className="text-link" href="/family">Family care</Link>.</p>}
       </section>

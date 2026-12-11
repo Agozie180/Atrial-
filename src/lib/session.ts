@@ -26,6 +26,12 @@ export async function requireSession(next = "/dashboard") {
   return context;
 }
 
+export const linkedPrivyAccount = cache(async () => {
+  const { supabase, user } = await requireSession();
+  return supabase.from("privy_accounts").select("privy_user_id").eq("user_id", user.id)
+    .abortSignal(AbortSignal.timeout(4_000)).maybeSingle();
+});
+
 export const workspace = cache(async () => {
   const { supabase, user } = await requireSession();
   const signal = AbortSignal.timeout(7_000);

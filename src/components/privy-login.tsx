@@ -46,7 +46,7 @@ export function PrivyLogin(props: Props) {
   const wrongAccount = !!(expectedId && authenticated && user?.id !== expectedId);
 
   useOAuthTokens({ onOAuthTokenGrant: ({ user, oAuthTokens }) => {
-    if (openGetStarted && oAuthTokens.provider === "google") {
+    if (props.intent === "sign-in" && oAuthTokens.provider === "google") {
       googleGrant.current = { userId: user.id, accessToken: oAuthTokens.accessToken };
     }
   } });

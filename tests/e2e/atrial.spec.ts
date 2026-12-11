@@ -164,9 +164,16 @@ test("a wallet-only account can access care and its internal address stays out o
   await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\.$/ })).toBeVisible();
   await expect(page.getByRole("link", { name: "Add medication", exact: true }).first()).toBeVisible();
   await expect(page.locator(".stat-grid")).toHaveCount(0);
-  await page.goto("/settings");
+  const addName = page.getByRole("link", { name: "Add your name" });
+  await expect(addName).toBeVisible();
+  await addName.click();
   await expect(page.getByText(email, { exact: true })).toHaveCount(0);
   await expect(page.getByText("Privy account", { exact: true })).toBeVisible();
+  await page.getByLabel("Name", { exact: true }).fill("Ada Example");
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await expect(page.getByText(/Profile updated/)).toBeVisible();
+  await page.goto("/dashboard");
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening), Ada\.$/ })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/$/);
   await page.goto("/dashboard");
@@ -869,6 +876,45 @@ test("a Wallet Standard connection reads live Solana balances and CoinGecko mark
   await expect(page.getByRole("heading", { name: "Dental visit" })).toBeVisible();
 });
 
+test("device push can be enabled when the browser holds another account’s subscription", async ({ page, context, baseURL }) => {
+  test.skip(!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY || !process.env.VAPID_SUBJECT,
+    "Configure VAPID keys to test subscription registration.");
+  const previous = await createAccount("Previous push account");
+  const current = await createAccount("Current push account");
+  const stale = "https://fcm.googleapis.com/fcm/send/" + randomUUID();
+  const fresh = "https://fcm.googleapis.com/fcm/send/" + randomUUID();
+  const keys = { p256dh: "a".repeat(87), auth: "a".repeat(22) };
+  const { error } = await admin().from("push_subscriptions").insert({
+    user_id: previous.id, endpoint: stale, p256dh: keys.p256dh, auth_key: keys.auth,
+  });
+  if (error) throw error;
+
+  await context.grantPermissions(["notifications"], { origin: baseURL });
+  await page.addInitScript(({ stale, fresh, keys }) => {
+    let endpoint: string | null = stale;
+    function subscription(address: string): PushSubscription {
+      return {
+        endpoint: address, expirationTime: null, options: { applicationServerKey: null, userVisibleOnly: true },
+        unsubscribe: async () => { endpoint = null; return true; },
+        toJSON: () => ({ endpoint: address, expirationTime: null, keys }),
+        getKey: () => null,
+      };
+    }
+    PushManager.prototype.getSubscription = async () => endpoint ? subscription(endpoint) : null;
+    PushManager.prototype.subscribe = async () => subscription(endpoint ??= fresh);
+  }, { stale, fresh, keys });
+
+  await signIn(page, current.email);
+  await page.goto("/notifications");
+  await page.getByRole("button", { name: "Enable device push" }).click();
+  await expect(page.getByText("Push reminders are enabled on this device.")).toBeVisible();
+  const subscriptions = await admin().from("push_subscriptions").select("endpoint, user_id").in("endpoint", [stale, fresh]);
+  expect(subscriptions.error).toBeNull();
+  expect(subscriptions.data).toEqual(expect.arrayContaining([
+    { endpoint: stale, user_id: previous.id }, { endpoint: fresh, user_id: current.id },
+  ]));
+});
+
 test("a subscribed device receives real Web Push from the reminder worker", async ({ baseURL }) => {
   test.skip(process.env.E2E_WEB_PUSH !== "1", "Enable E2E_WEB_PUSH to verify delivery using Microsoft Edge and configured VAPID keys.");
   const account = await createAccount("Push test account");
@@ -881,13 +927,9 @@ test("a subscribed device receives real Web Push from the reminder worker", asyn
     await signIn(device, account.email);
     await device.goto("/notifications");
     const control = device.locator(".push-control");
-    const feedback = control.getByRole("alert").or(control.getByRole("status"));
-    for (let attempt = 0; attempt < 3; attempt++) {
-      await control.getByRole("button", { name: "Enable device push" }).click();
-      await expect(feedback).toBeVisible({ timeout: 25_000 });
-      if (!(await feedback.innerText()).includes("push service didn’t respond")) break;
-    }
-    await expect(feedback).toHaveText("Push reminders are enabled on this device.");
+    await control.getByRole("button", { name: "Enable device push" }).click();
+    await expect(control.getByRole("alert").or(control.getByRole("status")))
+      .toHaveText("Push reminders are enabled on this device.", { timeout: 70_000 });
 
     const profile = await admin().from("care_profiles").select("id").eq("owner_id", account.id).eq("kind", "self").single();
     if (profile.error) throw profile.error;

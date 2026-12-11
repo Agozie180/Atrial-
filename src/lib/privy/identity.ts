@@ -2,7 +2,7 @@ import { errors, jwtVerify, type JWTVerifyGetKey } from "jose";
 import { z } from "zod";
 import { isInternalAccountEmail } from "../auth-paths";
 import { isWalletAddress } from "../portfolio";
-import { email } from "../validation";
+import { defaultPersonalProfileName, email } from "../validation";
 
 export const privyDid = /^did:privy:[A-Za-z0-9_-]{1,128}$/;
 export const googleAvatarMetadataKey = "atrial_google_avatar_url";
@@ -33,6 +33,7 @@ const linkedAccount = z.object({
   address: z.string().nullish(),
   email: z.string().nullish(),
   name: z.string().nullish(),
+  username: z.string().nullish(),
   subject: z.string().nullish(),
   chain_type: z.string().nullish(),
   connector_type: z.string().nullish(),
@@ -62,9 +63,14 @@ export function googleAvatarUrl(value: unknown) {
     !url.username && !url.password && !url.port ? url.href : null;
 }
 
-const googleProfile = z.object({ sub: z.string(), picture: z.string().nullish() });
+function providerName(value?: string | null) {
+  const name = value?.trim().slice(0, 80);
+  return name && name !== defaultPersonalProfileName ? name : undefined;
+}
 
-export async function readGoogleAvatar(accessToken: string, accounts: readonly LinkedAccount[]) {
+const googleProfile = z.object({ sub: z.string(), name: z.string().nullish(), picture: z.string().nullish() });
+
+export async function readGoogleProfile(accessToken: string, accounts: readonly LinkedAccount[]) {
   const subject = accounts.find((account) => account.type === "google_oauth" && account.subject && isVerified(account))?.subject;
   if (!subject) return undefined;
   try {
@@ -75,7 +81,7 @@ export async function readGoogleAvatar(accessToken: string, accounts: readonly L
     if (!response.ok) return undefined;
     const profile = googleProfile.safeParse(await response.json());
     if (!profile.success || profile.data.sub !== subject) return undefined;
-    return googleAvatarUrl(profile.data.picture);
+    return { name: providerName(profile.data.name), avatar: googleAvatarUrl(profile.data.picture) };
   } catch {
     return undefined;
   }
@@ -98,7 +104,8 @@ export function privyContact(accounts: z.infer<typeof privyUser>["linked_account
   return {
     directEmail,
     email: directEmail ?? contacts[0]?.email,
-    name: profiles.map((profile) => profile.name?.trim().slice(0, 80)).find(Boolean),
+    name: profiles.map((profile) => providerName(profile.name) ??
+      (profile.type === "twitter_oauth" ? providerName(profile.username) : undefined)).find(Boolean),
     canSignIn: contacts.length > 0 || profiles.some((profile) => Boolean(profile.subject)) || wallet,
   };
 }

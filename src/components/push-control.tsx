@@ -10,9 +10,9 @@ function serverKey(value: string) {
   return Uint8Array.from(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=")), (char) => char.charCodeAt(0));
 }
 
-function deviceRequest<T>(operation: Promise<T>) {
+function deviceRequest<T>(operation: Promise<T>, timeout = 20_000) {
   return new Promise<T>((resolve, reject) => {
-    const timer = window.setTimeout(() => reject(new DOMException("Device request timed out", "TimeoutError")), 20_000);
+    const timer = window.setTimeout(() => reject(new DOMException("Device request timed out", "TimeoutError")), timeout);
     void operation.then(resolve, reject).finally(() => window.clearTimeout(timer));
   });
 }
@@ -86,8 +86,14 @@ export function PushControl({ publicKey }: { publicKey?: string }) {
         await subscription.unsubscribe();
         subscription = null;
       }
-      subscription ??= await deviceRequest(registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey }));
-      const result = await enablePush(subscription.toJSON());
+      const subscribe = () => deviceRequest(registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey }), 60_000);
+      subscription ??= await subscribe();
+      let result = await enablePush(subscription.toJSON());
+      if (result.refreshSubscription) {
+        await subscription.unsubscribe();
+        subscription = await subscribe();
+        result = await enablePush(subscription.toJSON());
+      }
       if (result.refreshSubscription) await subscription.unsubscribe().catch(() => false);
       setMessage(result);
       if (!result.error) setStatus("on");
@@ -102,7 +108,8 @@ export function PushControl({ publicKey }: { publicKey?: string }) {
   return <div className="push-control">
     <button type="button" className="button secondary small-button" disabled={pending || status === "checking"} onClick={toggle}>
       {pending || status === "checking" ? <LoaderCircle className="spin" size={16} /> : enabled ? <BellOff size={16} /> : <Bell size={16} />}
-      {status === "checking" ? "Checking this device" : enabled ? "Disable device push" : "Enable device push"}
+      {status === "checking" ? "Checking this device" : pending ? (enabled ? "Disabling device push…" : "Enabling device push…") :
+        enabled ? "Disable device push" : "Enable device push"}
     </button>
     <span className="small muted">{enabled ? "Enabled on this device" : "Optional · generic lock-screen alerts"}</span>
     {message.error && <p role="alert" className="form-message error-message">{message.error}</p>}

@@ -8,6 +8,7 @@ import { dosesFor } from "@/lib/health-queries";
 import { money } from "@/lib/portfolio";
 import { dayBounds, formatDay, formatWhen, humanTimeZone, localFields } from "@/lib/schedule";
 import { refreshDoses, workspace } from "@/lib/session";
+import { defaultPersonalProfileName } from "@/lib/validation";
 
 export const metadata: Metadata = { title: "Overview" };
 const upcomingLimit = 4;
@@ -47,13 +48,15 @@ export default async function Dashboard() {
   ];
   const hour = Number(localFields(active.time_zone).time.slice(0, 2));
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-  const firstName = personal.name === "My health" ? "" : personal.name.trim().split(/\s+/)[0];
+  const firstName = personal.name === defaultPersonalProfileName ? "" : personal.name.trim().split(/\s+/)[0];
   return <>
     <section className="dashboard-hero">
       <div>
         <p className="hero-date"><Sun size={17} />{formatDay(day.date, { weekday: "long" })} · {humanTimeZone(active.time_zone)}</p>
         <h1>{firstName ? greeting + ", " + firstName : greeting}.</h1>
-        <p className="hero-subtitle">{active.kind === "self" ? "Here’s your care at a glance." : "You’re viewing " + active.name + "’s care."}</p>
+        <p className="hero-subtitle">{active.kind === "self" ? "Here’s your care at a glance." : "You’re viewing " + active.name + "’s care."}
+          {!firstName && <> <Link className="text-link" href="/settings#personal-profile">Add your name</Link></>}
+        </p>
         {canManage && <Link href="/medications?new=1" className="button primary small-button"><Plus size={16} /> Add medication</Link>}
       </div>
       <time className="dashboard-date-card" dateTime={day.date}>

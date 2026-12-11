@@ -10,7 +10,7 @@ import { PageHeading, Pagination, Success, pageNumber, pageSize, pagerRange, typ
 import { deleteGoal, saveGoal } from "@/lib/actions/goals";
 import { privyAppId } from "@/lib/privy/config";
 import { formatWhen, localFields } from "@/lib/schedule";
-import { workspace } from "@/lib/session";
+import { linkedPrivyAccount, workspace } from "@/lib/session";
 import { goalSourceSchema, id } from "@/lib/validation";
 import { walletBrowseLinks } from "@/lib/wallet-links";
 
@@ -34,7 +34,7 @@ export default async function CareFundPage({ searchParams }: QueryPage) {
   const [goals, editing, account, care, existing] = await Promise.all([
     supabase.from("savings_goals").select(goalColumns).order("created_at", { ascending: false }).order("id").range(...pagerRange(page)),
     entry.success ? supabase.from("savings_goals").select(goalColumns).eq("id", entry.data).maybeSingle() : null,
-    privyAppId() ? supabase.from("privy_accounts").select("privy_user_id").eq("user_id", user.id).maybeSingle() : null,
+    privyAppId() ? linkedPrivyAccount() : null,
     relatedCare,
     plan ? supabase.from("savings_goals").select("id").eq(plan.kind === "appointment" ? "appointment_id" : "medical_test_id", plan.source).maybeSingle() : null,
   ]);
