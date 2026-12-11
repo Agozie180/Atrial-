@@ -8,6 +8,7 @@ export const runtime = "nodejs";
 const exchange = z.object({
   intent: z.enum(["sign-in", "link", "sync-email"]),
   timeZone: timeZone.catch("UTC"),
+  googleAccessToken: z.string().min(1).max(4096).regex(/^\S+$/).optional().catch(undefined),
 });
 
 function json(status: number, error?: string) {

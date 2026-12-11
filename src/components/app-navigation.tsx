@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -30,10 +31,25 @@ const account = [
 
 type NavProfile = Pick<CareProfile, "id" | "kind" | "name">;
 
-export function AppNavigation({ active, profiles, personalName, unread, signOutControl }: {
+function AccountAvatar({ initials, photo, className = "", size = 38 }: {
+  initials: string;
+  photo: string | null;
+  className?: string;
+  size?: number;
+}) {
+  const [failedPhoto, setFailedPhoto] = useState<string | null>(null);
+  return <span className={className ? "avatar " + className : "avatar"} aria-hidden="true">
+    {initials}
+    {photo && photo !== failedPhoto && <Image src={photo} alt="" width={size} height={size} className="avatar-photo"
+      unoptimized referrerPolicy="no-referrer" onError={() => setFailedPhoto(photo)} />}
+  </span>;
+}
+
+export function AppNavigation({ active, profiles, personalName, avatarUrl, unread, signOutControl }: {
   active: NavProfile;
   profiles: NavProfile[];
   personalName: string;
+  avatarUrl: string | null;
   unread: number;
   signOutControl: React.ReactNode;
 }) {
@@ -71,7 +87,7 @@ export function AppNavigation({ active, profiles, personalName, unread, signOutC
         <Link href="/notifications" className="icon-button bell-button" aria-label={unread ? "Notifications, " + unread + " unread" : "Notifications"}>
           <Bell size={20} strokeWidth={1.8} />{unread > 0 && <span className="unread-dot" />}
         </Link>
-        <span className="avatar top-avatar" aria-hidden="true">{initials}</span>
+        <AccountAvatar className="top-avatar" initials={initials} photo={avatarUrl} />
         <button type="button" ref={menuToggle} onClick={() => setMenu(!menu)} className="icon-button mobile-menu" aria-label={menu ? "Close menu" : "Open menu"}
           aria-expanded={menu} aria-controls="workspace-navigation">{menu ? <X size={22} /> : <Menu size={22} />}</button>
       </div>
@@ -79,7 +95,8 @@ export function AppNavigation({ active, profiles, personalName, unread, signOutC
     <aside id="workspace-navigation" className={"app-sidebar" + (menu ? " menu-open" : "")}>
       <div className="sidebar-brand"><Brand href="/dashboard" /></div>
       <div className="profile-picker" key={active.id}>
-        <span aria-hidden="true" className="avatar picker-avatar">{active.name.slice(0, 1).toUpperCase()}</span>
+        <AccountAvatar className="picker-avatar" initials={active.name.slice(0, 1).toUpperCase()}
+          photo={active.kind === "self" ? avatarUrl : null} size={33} />
         <ActionForm action={switchProfile} className="picker-form">
           <label htmlFor="profile-picker">Care profile</label>
           <div className="select-wrap">
@@ -98,7 +115,7 @@ export function AppNavigation({ active, profiles, personalName, unread, signOutC
         <p>Account</p>{links(account)}
       </nav>
       <div className="sidebar-account">
-        <span className="avatar">{initials}</span><span className="account-name">{personalName}</span>{signOutControl}
+        <AccountAvatar initials={initials} photo={avatarUrl} /><span className="account-name">{personalName}</span>{signOutControl}
       </div>
     </aside>
   </>;

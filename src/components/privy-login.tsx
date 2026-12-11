@@ -1,8 +1,8 @@
 "use client";
 
 import { useContext, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { useLogin, useLoginWithEmail, useLoginWithOAuth, useLoginWithSiws, useModalStatus, usePrivy } from "@privy-io/react-auth";
-import { ArrowLeft, ExternalLink, LoaderCircle, Mail } from "lucide-react";
+import { useLogin, useLoginWithEmail, useLoginWithOAuth, useLoginWithSiws, useModalStatus, useOAuthTokens, usePrivy } from "@privy-io/react-auth";
+import { ArrowLeft, CheckCircle2, ExternalLink, LoaderCircle, Mail } from "lucide-react";
 import { StandardConnect, type StandardConnectFeature } from "@wallet-standard/features";
 import type { Wallet as StandardWallet, WalletAccount } from "@wallet-standard/base";
 import { base64 } from "@scure/base";
@@ -15,15 +15,16 @@ import { solanaAccounts, useStandardWallets } from "@/lib/wallet-standard";
 import { GetStartedContext, GetStartedDialog } from "./get-started";
 import { ProviderSignInButtons } from "./provider-sign-in-buttons";
 
-type Props = { intent: "sign-in"; next: string; linkedId?: string } | { intent: "link" };
+type Props = { intent: "sign-in"; next: string; linkedId?: string; oauthReturn?: boolean } | { intent: "link" };
 
 function focusInput(input: HTMLInputElement | null) {
   input?.focus();
 }
 
-export function PrivyGetStarted({ next, children }: { next: string; children: ReactNode }) {
+export function PrivyGetStarted({ next, oauthReturn, children }: { next: string; oauthReturn: boolean; children: ReactNode }) {
   const { isOpen } = useModalStatus();
-  return <GetStartedDialog suspended={isOpen} content={<PrivyLogin intent="sign-in" next={next} />}>
+  return <GetStartedDialog suspended={isOpen} initialOpen={oauthReturn}
+    content={<PrivyLogin intent="sign-in" next={next} oauthReturn={oauthReturn} />}>
     {children}
   </GetStartedDialog>;
 }
@@ -32,14 +33,23 @@ export function PrivyLogin(props: Props) {
   const { ready, authenticated, user, logout } = usePrivy();
   const openGetStarted = useContext(GetStartedContext);
   const busy = useRef(false);
+  const googleGrant = useRef<{ userId: string; accessToken: string } | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [connection, setConnection] = useState<"returning" | "connecting" | "connected" | null>(
+    props.intent === "sign-in" && props.oauthReturn ? "returning" : null);
   const [method, setMethod] = useState<"email" | "wallet" | null>(null);
   const [email, setEmail] = useState("");
   const [codeSent, setCodeSent] = useState(false);
   const [walletOrigin, setWalletOrigin] = useState("");
   const expectedId = props.intent === "sign-in" ? props.linkedId : undefined;
   const wrongAccount = !!(expectedId && authenticated && user?.id !== expectedId);
+
+  useOAuthTokens({ onOAuthTokenGrant: ({ user, oAuthTokens }) => {
+    if (openGetStarted && oAuthTokens.provider === "google") {
+      googleGrant.current = { userId: user.id, accessToken: oAuthTokens.accessToken };
+    }
+  } });
 
   async function exchange(id: string) {
     if (busy.current) return;
@@ -50,12 +60,27 @@ export function PrivyLogin(props: Props) {
     busy.current = true;
     setPending(true);
     setError("");
+    if (openGetStarted) {
+      setConnection("connecting");
+      openGetStarted();
+    }
     try {
-      await exchangePrivyAccount(props.intent);
+      // Privy emits the OAuth token grant immediately after the login event.
+      await Promise.resolve();
+      const googleAccessToken = googleGrant.current?.userId === id ? googleGrant.current.accessToken : undefined;
+      googleGrant.current = null;
+      await exchangePrivyAccount(props.intent, googleAccessToken);
       if (props.intent === "link") window.location.reload();
-      else window.location.assign(props.next);
+      else {
+        if (openGetStarted) {
+          setConnection("connected");
+          await new Promise<void>((resolve) => window.setTimeout(resolve, 700));
+        }
+        window.location.assign(props.next);
+      }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Couldn’t finish signing in. Try again.");
+      setConnection(null);
       openGetStarted?.();
       busy.current = false;
       setPending(false);
@@ -64,13 +89,15 @@ export function PrivyLogin(props: Props) {
 
   const onComplete = ({ user }: { user: { id: string } }) => void exchange(user.id);
   function onLoginError(code: string) {
-    if (code === "exited_auth_flow") return;
+    if (busy.current || (code === "exited_auth_flow" && connection !== "returning")) return;
+    setConnection(null);
     if (code === "disallowed_login_method") setError("This sign-in method is unavailable. Choose another method.");
+    else if (code === "exited_auth_flow") setError("Sign-in was cancelled. Choose a method to try again.");
     else setError("Couldn’t complete sign-in. Try again.");
     openGetStarted?.();
   }
   const { login } = useLogin({ onComplete, onError: onLoginError });
-  const { initOAuth, loading: oauthLoading } = useLoginWithOAuth({ onComplete, onError: onLoginError });
+  const { initOAuth, loading: oauthLoading, state: oauthState } = useLoginWithOAuth({ onComplete, onError: onLoginError });
   const emailLogin = useLoginWithEmail({ onComplete });
   const siws = useLoginWithSiws();
   const wallets = useStandardWallets().filter((wallet) => wallet.chains.includes(mainnetChain) &&
@@ -147,6 +174,7 @@ export function PrivyLogin(props: Props) {
 
   async function social(provider: "google" | "twitter") {
     setError("");
+    setConnection(null);
     try { await initOAuth({ provider }); }
     catch (failure) { onLoginError((failure as { privyErrorCode?: string })?.privyErrorCode ?? "oauth_error"); }
   }
@@ -155,6 +183,18 @@ export function PrivyLogin(props: Props) {
     expectedId ? "Sign in to your Privy wallet" : authenticated ? "Continue with Privy" : "Continue with email";
   const contact = user?.email?.address ?? user?.google?.email ?? user?.apple?.email;
   const disabled = !ready || pending || oauthLoading;
+  const callbackFailed = connection === "returning" && oauthState.status === "error";
+  const message = error || (callbackFailed ? "Couldn’t complete sign-in. Choose a method to try again." : "");
+
+  if (connection && !callbackFailed) {
+    const connected = connection === "connected";
+    return <div className="sign-in-progress" role="status">
+      {connected ? <CheckCircle2 className="sign-in-check" size={24} aria-hidden="true" /> :
+        <LoaderCircle className="spin" size={24} aria-hidden="true" />}
+      <div><strong>{connected ? "Connected" : "Connecting to Atrial…"}</strong>
+        <p className="small muted">{connected ? "Opening your workspace…" : "Finishing your sign-in."}</p></div>
+    </div>;
+  }
 
   return <div className="privy-login">
     {!ready && openGetStarted && <p className="small muted" role="status">Connecting to Privy…</p>}
@@ -198,6 +238,6 @@ export function PrivyLogin(props: Props) {
       {contact && <span className="small muted wrap-content">{contact}</span>}
       <button type="button" className="text-button" onClick={endPrivySession} disabled={pending}>Use a different Privy account</button>
     </div>}
-    {error && <p role="alert" className="form-message error-message">{error}</p>}
+    {message && <p role="alert" className="form-message error-message">{message}</p>}
   </div>;
 }

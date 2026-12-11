@@ -153,6 +153,8 @@ For Web Push, also generate VAPID keys with `npx web-push generate-vapid-keys`, 
 
 Existing users with a confirmed Atrial email can verify that address using **Continue with email** to keep their original healthcare records. Sign in with the original Privy method if an account is already linked. In Settings, a signed-in user can verify a contact email for Family Care invitations or link an external Solana wallet to the same account.
 
+Google profile photos use Privy’s OAuth token grant with your own Google OAuth credentials. After a Google sign-in, Atrial reads Google’s profile response, matches it to the linked identity and saves the photo URL. The workspace uses initials when a photo is unavailable. [Privy OAuth setup](https://docs.privy.io/authentication/user-authentication/login-methods/oauth) · [OAuth token grants](https://docs.privy.io/recipes/react/oauth-tokens)
+
 Atrial verifies Privy access tokens on the server against Privy’s signing keys and matches their subject to a Supabase Auth UUID. A direct Privy email verification is required to claim a previously confirmed Atrial email. Wallet and X accounts can use a reserved internal Auth address until they verify a contact email. Family Care only accepts verified contact addresses. Supabase issues the application session and continues to enforce RLS on healthcare records. [Privy access tokens](https://docs.privy.io/authentication/user-authentication/access-tokens)
 
 **Settings → Atrial wallet → Advanced wallet options → Export private key** opens Privy’s user-owned Solana wallet export in an isolated dialog. The key stays inside Privy’s dialog. Only the signed-in owner can use the export flow. [Privy wallet export](https://docs.privy.io/wallets/wallets/export)

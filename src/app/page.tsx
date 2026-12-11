@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { GetStarted } from "@/components/get-started";
 import { PublicAuth } from "@/components/public-auth";
-import { Brand, IconTile } from "@/components/ui";
+import { Brand, IconTile, type QueryPage } from "@/components/ui";
 import { session } from "@/lib/session";
 
 const features = [
@@ -16,9 +16,9 @@ const features = [
   { icon: FlaskConical, title: "Tests & health records", text: "Plan lab tests, keep your notes and see how everything fits into your health timeline." },
 ];
 
-export default async function Home() {
+export default async function Home({ searchParams }: QueryPage) {
   if (await session()) redirect("/dashboard");
-  return <PublicAuth><div className="public-site">
+  return <PublicAuth query={await searchParams}><div className="public-site">
     <a className="skip-link" href="#main-content">Skip to content</a>
     <header className="public-header">
       <div className="public-container public-nav">
@@ -55,20 +55,20 @@ export default async function Home() {
             <p>Know what’s coming up and keep a history of what you’ve done.</p></div>
           <div className="feature-grid">
             {features.map(({ icon, title, text }) => <article className="feature-card" key={title}>
-              <IconTile icon={icon} /><h3>{title}</h3><p>{text}</p>
+              <IconTile icon={icon} green /><h3>{title}</h3><p>{text}</p>
             </article>)}
           </div>
         </div>
       </section>
       <section className="public-container home-planning" aria-label="Family care and Care Fund">
         <article className="planning-card" id="family-care">
-          <IconTile icon={HeartHandshake} />
+          <IconTile icon={HeartHandshake} green />
           <h2>Care for the people close to you.</h2>
           <p>Give each dependant a separate health profile and invite a trusted caregiver to view or help manage their care.</p>
           <Link href="/family" className="text-link">Start organising family care <ArrowRight size={17} /></Link>
         </article>
         <article className="planning-card" id="care-fund">
-          <IconTile icon={Wallet} />
+          <IconTile icon={Wallet} green />
           <h2>Care Fund</h2>
           <p>Set savings goals for upcoming visits and tests, then track what you’ve saved. Connect a Solana wallet to compare its value with your goals using CoinGecko prices.</p>
           <Link href="/care-fund" className="text-link">Explore Care Fund <ArrowRight size={17} /></Link>

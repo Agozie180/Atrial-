@@ -90,7 +90,7 @@ export default async function Timeline({ searchParams }: QueryPage) {
     <section className="panel" aria-label="Timeline entries">
       {result.data.length ? <ul>{result.data.slice(0, pageSize).map((event) => <ActivityRow key={event.kind + event.id} event={event} details heading="h2"
         action={timelineAction(event, canManage)} />)}</ul>
-        : <EmptyState icon={ClipboardList} heading="h2" title="No activities in this view" text="Log doses, complete a visit or add a health record to build your timeline." />}
+        : <EmptyState icon={ClipboardList} green heading="h2" title="No activities in this view" text="Log doses, complete a visit or add a health record to build your timeline." />}
       <Pagination page={page} more={result.data.length > pageSize} href={(n) => "/timeline?kind=" + filter + "&page=" + n} />
     </section>
   </>;

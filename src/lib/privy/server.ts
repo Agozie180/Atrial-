@@ -7,12 +7,12 @@ import type { Database } from "@/lib/database.types";
 import { supabaseConfig } from "@/lib/supabase/config";
 import { createServiceClient, createSupabase } from "@/lib/supabase/server";
 import { privyAppId } from "./config";
-import { privyContact, privyUser, verifyPrivyAccessToken } from "./identity";
+import { googleAvatarMetadataKey, privyContact, privyUser, readGoogleAvatar, verifyPrivyAccessToken } from "./identity";
 import { isWalletAddress } from "../portfolio";
 
 type ServiceClient = NonNullable<ReturnType<typeof createServiceClient>>;
 type Supabase = NonNullable<Awaited<ReturnType<typeof createSupabase>>>;
-type Exchange = { intent: "sign-in" | "link" | "sync-email"; timeZone: string };
+type Exchange = { intent: "sign-in" | "link" | "sync-email"; timeZone: string; googleAccessToken?: string };
 
 const invalidSession = { status: 401, error: "Your Privy session expired. Sign in again." };
 const unavailable = { status: 503, error: "Privy sign-in is temporarily unavailable. Try again shortly." };
@@ -55,10 +55,14 @@ async function findAccount(service: ServiceClient, privyUserId: string) {
   return service.from("privy_accounts").select("user_id").eq("privy_user_id", privyUserId).maybeSingle();
 }
 
-async function startSession(service: ServiceClient, supabase: Supabase, userId: string) {
+async function startSession(service: ServiceClient, supabase: Supabase, userId: string, googleAvatar?: string | null) {
   const config = supabaseConfig();
   const account = await service.auth.admin.getUserById(userId);
   if (!config || account.error || !account.data.user?.email_confirmed_at || !account.data.user.email) return unavailable;
+
+  if (googleAvatar !== undefined && (account.data.user.app_metadata[googleAvatarMetadataKey] ?? null) !== googleAvatar) {
+    await service.auth.admin.updateUserById(userId, { app_metadata: { [googleAvatarMetadataKey]: googleAvatar } }).catch(() => null);
+  }
 
   const link = await service.auth.admin.generateLink({ type: "magiclink", email: account.data.user.email });
   if (link.error || link.data.user.id !== userId) return unavailable;
@@ -100,13 +104,15 @@ export async function exchangePrivySession(
   }
   if (current && linked.data && current.id !== linked.data.user_id) return conflict;
   if (input.intent === "sync-email" && !linked.data) return conflict;
-  if (linked.data && input.intent !== "sync-email") {
-    if (current) return success;
-    return startSession(service, supabase, linked.data.user_id);
-  }
+  const linkedSignIn = input.intent !== "sync-email" ? linked.data : null;
+  const googleToken = input.intent === "sign-in" ? input.googleAccessToken : undefined;
+  if (linkedSignIn && current) return success;
+  if (linkedSignIn && !googleToken) return startSession(service, supabase, linkedSignIn.user_id);
   if (current && input.intent === "sign-in") return conflict;
 
-  const user = await readPrivyUser(appId, appSecret, privyUserId);
+  const user = await readPrivyUser(appId, appSecret, privyUserId).catch(() => null);
+  const googleAvatar = user && googleToken ? await readGoogleAvatar(googleToken, user.linked_accounts) : undefined;
+  if (linkedSignIn) return startSession(service, supabase, linkedSignIn.user_id, googleAvatar);
   if (!user) return unavailable;
   const contact = privyContact(user.linked_accounts);
   if (!contact.canSignIn) {
@@ -137,7 +143,7 @@ export async function exchangePrivySession(
   if (contact.directEmail) {
     const claimed = await service.rpc("claim_privy_email", { email_address: contact.directEmail, privy_id: privyUserId });
     if (claimed.error) return unavailable;
-    if (claimed.data) return startSession(service, supabase, claimed.data);
+    if (claimed.data) return startSession(service, supabase, claimed.data, googleAvatar);
   }
 
   const accountEmail = contact.email ?? subjectHash.slice(0, 48) +
@@ -151,7 +157,7 @@ export async function exchangePrivySession(
   // A concurrent request may have registered this DID while createUser was in flight.
   const registered = await findAccount(service, privyUserId);
   if (registered.error) return unavailable;
-  if (registered.data) return startSession(service, supabase, registered.data.user_id);
+  if (registered.data) return startSession(service, supabase, registered.data.user_id, googleAvatar);
   if (created.error?.code === "email_exists" || created.error?.code === "user_already_exists") return existingAccount;
   return unavailable;
 }

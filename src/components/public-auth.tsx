@@ -7,11 +7,14 @@ import { InputField } from "./form-fields";
 import { GetStartedDialog } from "./get-started";
 import { PrivyGetStarted } from "./privy-login";
 import { AtrialPrivyProvider } from "./privy-provider";
+import type { QueryParams } from "./ui";
 
-export function PublicAuth({ children, next = "/dashboard" }: { children: React.ReactNode; next?: string }) {
+export function PublicAuth({ children, query, next = "/dashboard" }: { children: React.ReactNode; query: QueryParams; next?: string }) {
   const appId = privyAppId();
+  const oauthReturn = [query.privy_oauth_code, query.privy_oauth_state, query.privy_oauth_provider]
+    .every((value) => typeof value === "string" && value.length > 0);
   if (appId) return <AtrialPrivyProvider appId={appId}>
-    <PrivyGetStarted next={next}>{children}</PrivyGetStarted>
+    <PrivyGetStarted next={next} oauthReturn={oauthReturn}>{children}</PrivyGetStarted>
   </AtrialPrivyProvider>;
 
   const inbox = localEmailInbox();

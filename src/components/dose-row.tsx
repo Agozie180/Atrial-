@@ -17,7 +17,7 @@ export function DoseRow({ dose, profile, manage, displayZone, heading: Heading =
     (settled ? dose.acted_at !== null : !dose.superseded);
   const time = displayZone ? formatClock(localFields(displayZone, dose.scheduled_at).time) : formatWhen(dose.scheduled_at, dose.time_zone);
   return <li className="dose-row">
-    <IconTile icon={Pill} />
+    <IconTile icon={Pill} green />
     <div className="row-copy">
       <Heading>{dose.name}</Heading>
       <p className="muted wrap-content">{dose.dosage} · <time dateTime={dose.scheduled_at}>{time}</time></p>

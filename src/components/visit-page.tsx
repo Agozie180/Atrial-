@@ -76,7 +76,7 @@ function VisitCard({ entry, canManage, canPlan, profile, now, parentName, goalId
   const href = appointment ? "/appointments" : "/tests";
   return <article className="list-card" id={"entry-" + entry.id}>
     <div className="entry-top">
-      <IconTile icon={appointment ? CalendarDays : FlaskConical} />
+      <IconTile icon={appointment ? CalendarDays : FlaskConical} green />
       <div>
         <h2>{name}</h2><p className="muted wrap-content">{site}</p>
         {appointment?.follow_up_to && <p className="muted wrap-content">{parentName ? "Follow-up to " + parentName : "Follow-up visit"}</p>}
@@ -195,7 +195,7 @@ export async function VisitPage({ kind, searchParams }: QueryPage & { kind: "app
       <Link href={href} aria-current={!history ? "page" : undefined}>Upcoming</Link>
       <Link href={href + "?view=history"} aria-current={history ? "page" : undefined}>History</Link>
     </nav>
-    {entries.length ? <div className="card-stack">{cards}</div> : <div className="panel"><EmptyState icon={icon} heading="h2"
+    {entries.length ? <div className="card-stack">{cards}</div> : <div className="panel"><EmptyState icon={icon} green heading="h2"
       title={history ? "No items in this view" : isAppointment ? "No upcoming appointments" : "No upcoming tests"}
       text={history ? "Past, completed and cancelled items are recorded here." :
         isAppointment ? "Schedule your next visit to keep the details and reminders together." : "Schedule a test to track your preparation and results."} /></div>}

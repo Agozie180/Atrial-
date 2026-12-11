@@ -88,7 +88,7 @@ export default async function Family({ searchParams }: QueryPage) {
       <section className="section-stack">
         <h2 className="subheading">Profiles you manage</h2>
         {owned.map((profile) => <article className="list-card" key={profile.id}>
-          <div className="card-top"><IconTile icon={UserRound} /><div><h3>{profile.name}</h3><p className="muted wrap-content">{profile.relationship}</p></div></div>
+          <div className="card-top"><IconTile icon={UserRound} green /><div><h3>{profile.name}</h3><p className="muted wrap-content">{profile.relationship}</p></div></div>
           <div className="card-details"><ZoneLabel zone={profile.time_zone} /></div>
           <div className="card-actions">
             {active.id !== profile.id && <ActionForm action={switchProfile}>
@@ -102,7 +102,7 @@ export default async function Family({ searchParams }: QueryPage) {
             members={access.data.filter((item) => item.care_profile_id === profile.id)}
             invites={invites.data.filter((item) => item.care_profile_id === profile.id)} />
         </article>)}
-        {!owned.length && <div className="panel"><EmptyState icon={UsersRound} title="No dependants yet"
+        {!owned.length && <div className="panel"><EmptyState icon={UsersRound} green title="No dependants yet"
           text="Add a profile for someone you help care for." /></div>}
       </section>
       <section className="section-stack">
@@ -110,7 +110,7 @@ export default async function Family({ searchParams }: QueryPage) {
         {shared.map((profile) => {
           const membership = access.data.find((entry) => entry.care_profile_id === profile.id && entry.caregiver_id === user.id);
           return <article className="list-card" key={profile.id}>
-            <div className="card-top"><IconTile icon={HeartHandshake} /><div><h3>{profile.name}</h3>
+            <div className="card-top"><IconTile icon={HeartHandshake} green /><div><h3>{profile.name}</h3>
               {membership && <p className="muted">{accessLabel(membership.permission)}</p>}</div></div>
             <div className="card-actions">
               <ActionForm action={switchProfile}><input type="hidden" name="profile_id" value={profile.id} />
@@ -130,7 +130,7 @@ export default async function Family({ searchParams }: QueryPage) {
             Review invitation <ArrowRight size={15} />
           </Link></div>
         </article>)}
-        {!shared.length && !incoming.length && <div className="panel"><EmptyState icon={HeartHandshake} title="No shared profiles"
+        {!shared.length && !incoming.length && <div className="panel"><EmptyState icon={HeartHandshake} green title="No shared profiles"
           text="Invitations addressed to your verified email will appear here." /></div>}
       </section>
     </div>

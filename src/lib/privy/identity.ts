@@ -5,6 +5,7 @@ import { isWalletAddress } from "../portfolio";
 import { email } from "../validation";
 
 export const privyDid = /^did:privy:[A-Za-z0-9_-]{1,128}$/;
+export const googleAvatarMetadataKey = "atrial_google_avatar_url";
 
 export async function verifyPrivyAccessToken(token: string, appId: string, key: JWTVerifyGetKey) {
   try {
@@ -48,8 +49,40 @@ export const privyUser = z.object({
   linked_accounts: z.array(linkedAccount),
 });
 
+type LinkedAccount = z.infer<typeof linkedAccount>;
+
+function isVerified(account: LinkedAccount) {
+  return (account.latest_verified_at ?? account.first_verified_at ?? account.verified_at ?? 0) > 0;
+}
+
+export function googleAvatarUrl(value: unknown) {
+  if (typeof value !== "string" || value.length > 2048 || !URL.canParse(value)) return null;
+  const url = new URL(value);
+  return url.protocol === "https:" && /^lh\d+\.googleusercontent\.com$/.test(url.hostname) &&
+    !url.username && !url.password && !url.port ? url.href : null;
+}
+
+const googleProfile = z.object({ sub: z.string(), picture: z.string().nullish() });
+
+export async function readGoogleAvatar(accessToken: string, accounts: readonly LinkedAccount[]) {
+  const subject = accounts.find((account) => account.type === "google_oauth" && account.subject && isVerified(account))?.subject;
+  if (!subject) return undefined;
+  try {
+    const response = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+      headers: { Authorization: "Bearer " + accessToken }, cache: "no-store", redirect: "error",
+      signal: AbortSignal.timeout(2500),
+    });
+    if (!response.ok) return undefined;
+    const profile = googleProfile.safeParse(await response.json());
+    if (!profile.success || profile.data.sub !== subject) return undefined;
+    return googleAvatarUrl(profile.data.picture);
+  } catch {
+    return undefined;
+  }
+}
+
 export function privyContact(accounts: z.infer<typeof privyUser>["linked_accounts"]) {
-  const verified = accounts.filter((account) => (account.latest_verified_at ?? account.first_verified_at ?? account.verified_at ?? 0) > 0);
+  const verified = accounts.filter(isVerified);
   const contacts = verified.flatMap((account) => {
     if (account.type !== "email" && account.type !== "google_oauth" && account.type !== "apple_oauth") return [];
     const address = email.safeParse(account.type === "email" ? account.address : account.email);

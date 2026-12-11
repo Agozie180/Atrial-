@@ -63,7 +63,7 @@ export default async function Dashboard() {
     {!canManage && <ReadOnlyNote />}
     {stats.some(({ value }) => value > 0) && <div className="stat-grid">
       {stats.map(({ label, value, icon, href }) => <Link href={href} key={label} className="stat-card">
-        <div className="stat-top"><IconTile icon={icon} /><ArrowUpRight size={16} /></div>
+        <div className="stat-top"><IconTile icon={icon} green /><ArrowUpRight size={16} /></div>
         <strong>{value}</strong><span>{label}</span>
       </Link>)}
     </div>}
@@ -74,24 +74,24 @@ export default async function Dashboard() {
           <p>{doses.data.length ? doses.data.filter((dose) => dose.status === "taken").length + " of " + doses.data.length + " taken" : "Daily dose schedule"}</p>
         </div><Link href="/medications" className="text-link">View schedule <ArrowRight size={15} /></Link></div>
         {doses.data.length ? <ul>{doses.data.map((dose) => <DoseRow key={dose.id} dose={dose} profile={active.id} manage={canManage} displayZone={active.time_zone} />)}</ul>
-          : <EmptyState icon={Pill} title="No doses today" text="Your scheduled doses will appear here." />}
+          : <EmptyState icon={Pill} green title="No doses today" text="Your scheduled doses will appear here." />}
       </section>
       <section className="panel">
         <div className="panel-heading"><div><h2>Recent activity</h2><p>Your latest health timeline entries</p></div>
           <Link href="/timeline" className="text-link">View timeline <ArrowRight size={15} /></Link></div>
         {activity.data.length ? <ul>{activity.data.map((event) => <ActivityRow key={event.kind + event.id} event={event} />)}</ul>
-          : <EmptyState icon={CheckCircle2} title="Activity will appear here" text="Log a dose or complete a visit to start building your history." />}
+          : <EmptyState icon={CheckCircle2} green title="Activity will appear here" text="Log a dose or complete a visit to start building your history." />}
       </section>
       </div>
       <div className="section-stack">
       <section className="panel">
         <div className="panel-heading"><div><h2>Coming up</h2><p>Appointments and lab tests</p></div></div>
         {upcoming.length ? <ul className="upcoming-list">{upcoming.map((entry) => <li key={entry.href + entry.id}>
-          <Link href={entry.href}><IconTile icon={entry.icon} /><div className="row-copy">
+          <Link href={entry.href}><IconTile icon={entry.icon} green /><div className="row-copy">
             <time dateTime={entry.time} className="upcoming-date">{formatWhen(entry.time, entry.zone)}</time>
             <h3>{entry.name}</h3><p className="small muted wrap-content">{entry.site}</p>
           </div></Link>
-        </li>)}</ul> : <EmptyState icon={CalendarDays} title="Your calendar is clear" text="Schedule a visit or test to see it here."
+        </li>)}</ul> : <EmptyState icon={CalendarDays} green title="Your calendar is clear" text="Schedule a visit or test to see it here."
           action={canManage && <Link href="/appointments?new=1" className="text-link">Schedule a visit <ArrowRight size={15} /></Link>} />}
       </section>
       {goals && <section className="panel" aria-labelledby="overview-care-fund">
@@ -99,12 +99,12 @@ export default async function Dashboard() {
           <Link href="/care-fund" className="text-link">Open Care Fund <ArrowRight size={15} /></Link></div>
         {goals.error ? <p className="small muted">Savings goals are temporarily unavailable.</p> : goals.data.length ?
           <ul className="upcoming-list">{goals.data.map((goal) => <li key={goal.id}>
-            <Link href={"/care-fund?edit=" + goal.id}><IconTile icon={Target} />
+            <Link href={"/care-fund?edit=" + goal.id}><IconTile icon={Target} green />
               <div className="row-copy"><h3 className="wrap-content">{goal.name}</h3>
                 <p className="small muted"><span className="fund-value">{money(goal.saved_usd)}</span> saved of <span className="fund-value">{money(goal.target_usd)}</span></p>
               </div>
             </Link>
-          </li>)}</ul> : <EmptyState icon={Target} title="Plan for upcoming care" text="Set a savings goal and track what you’ve put aside."
+          </li>)}</ul> : <EmptyState icon={Target} green title="Plan for upcoming care" text="Set a savings goal and track what you’ve put aside."
             action={<Link href="/care-fund?new=1" className="text-link">Create a savings goal <ArrowRight size={15} /></Link>} />}
       </section>}
       {isOwner && <section className="panel">

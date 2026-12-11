@@ -1,6 +1,6 @@
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
-import { describe, expect, it } from "vitest";
-import { privyContact, verifyPrivyAccessToken } from "../../src/lib/privy/identity";
+import { describe, expect, it, vi } from "vitest";
+import { googleAvatarUrl, privyContact, readGoogleAvatar, verifyPrivyAccessToken } from "../../src/lib/privy/identity";
 
 describe("Privy account identity", () => {
   it("accepts verified login methods and prefers an email that was verified directly", () => {
@@ -36,6 +36,32 @@ describe("Privy account identity", () => {
     expect(privyContact([{ ...wallet, connector_type: "embedded" }]).canSignIn).toBe(false);
     expect(privyContact([{ ...wallet, latest_verified_at: null }]).canSignIn).toBe(false);
     expect(privyContact([{ type: "email", address: "reserved@accounts.atrial.invalid", verified_at: 100 }]).canSignIn).toBe(false);
+  });
+
+  it("uses the Google photo only for the same verified Google identity", async () => {
+    const profile = { type: "google_oauth", subject: "verified-google-subject", verified_at: 100 };
+    const picture = "https://lh3.googleusercontent.com/a/profile-photo";
+    const request = vi.spyOn(globalThis, "fetch");
+    try {
+      await expect(readGoogleAvatar("test-token", [{ ...profile, verified_at: 0 }])).resolves.toBeUndefined();
+      expect(request).not.toHaveBeenCalled();
+
+      request.mockResolvedValueOnce(Response.json({ sub: profile.subject, picture }));
+      await expect(readGoogleAvatar("test-token", [profile])).resolves.toBe(picture);
+      expect(request).toHaveBeenCalledWith("https://openidconnect.googleapis.com/v1/userinfo", expect.objectContaining({
+        headers: { Authorization: "Bearer test-token" }, redirect: "error",
+      }));
+
+      request.mockResolvedValueOnce(Response.json({ sub: "different-google-subject", picture }));
+      await expect(readGoogleAvatar("test-token", [profile])).resolves.toBeUndefined();
+      request.mockResolvedValueOnce(Response.json({ sub: profile.subject }));
+      await expect(readGoogleAvatar("test-token", [profile])).resolves.toBeNull();
+      request.mockResolvedValueOnce(new Response(null, { status: 401 }));
+      await expect(readGoogleAvatar("test-token", [profile])).resolves.toBeUndefined();
+      expect(googleAvatarUrl("https://lh3.googleusercontent.com.example.test/photo")).toBeNull();
+    } finally {
+      request.mockRestore();
+    }
   });
 
   it("verifies the signature, app, issuer, token lifetime and session claims", async () => {

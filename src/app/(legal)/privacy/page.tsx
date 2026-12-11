@@ -10,7 +10,7 @@ export default async function Privacy({ searchParams }: QueryPage) {
     <h1>Privacy</h1>
     <Success>{deleted ? "Your Atrial account was deleted." : null}</Success>
     <section><h2>What Atrial stores</h2>
-      <p>Atrial stores the information you enter about medications, appointments, tests, health notes, care profiles, caregivers and savings goals in Supabase. Supabase checks account and profile permissions on database requests. Privy handles sign-in and the embedded wallet. Google or X processes sign-in when you choose that service.</p></section>
+      <p>Atrial stores the information you enter about medications, appointments, tests, health notes, care profiles, caregivers and savings goals in Supabase. Supabase checks account and profile permissions on database requests. Privy handles sign-in and the embedded wallet. Google or X processes sign-in when you choose that service. When Google provides a profile photo, Atrial saves its URL to display it in your workspace.</p></section>
     <section><h2>Sharing and reminders</h2>
       <p>Profile owners create single-use invitation links for a specific email address. The recipient needs that verified email to accept the invitation and access the shared profile. Owners can remove access and caregivers can leave a shared profile. A caregiver may have seen or saved information before access was removed. Optional device notifications use your browser’s push service and show a generic alert. Details appear in your signed-in inbox.</p></section>
     <section><h2>Wallet data</h2>

@@ -4,18 +4,20 @@ import { AtrialPrivyProvider } from "@/components/privy-provider";
 import { PrivySignOut } from "@/components/privy-sign-out";
 import { SignOutButton } from "@/components/sign-out-button";
 import { privyAppId } from "@/lib/privy/config";
+import { googleAvatarMetadataKey, googleAvatarUrl } from "@/lib/privy/identity";
 import { workspace } from "@/lib/session";
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
-  const { active, profiles, personal, unread } = await workspace();
+  const { active, profiles, personal, unread, user } = await workspace();
   const appId = privyAppId();
   const shell = <div className="app-shell">
     <a className="skip-link" href="#main-content">Skip to content</a>
     <AppNavigation key={active.id} active={{ id: active.id, kind: active.kind, name: active.name }}
       profiles={profiles.map(({ id, kind, name }) => ({ id, kind, name }))} personalName={personal.name} unread={unread}
+      avatarUrl={googleAvatarUrl(user.app_metadata[googleAvatarMetadataKey])}
       signOutControl={appId ? <PrivySignOut /> : <SignOutButton />} />
     <main className="app-main" id="main-content" tabIndex={-1}><div className="app-container">{children}</div></main>
   </div>;

@@ -30,7 +30,7 @@ function MedicationPlanCard({ medication, canManage, heading: Heading = "h3" }: 
   heading?: "h2" | "h3";
 }) {
   return <article className="list-card">
-    <div className="card-top"><IconTile icon={Pill} /><div><Heading>{medication.name}</Heading><p className="muted wrap-content">{medication.dosage}</p></div>
+    <div className="card-top"><IconTile icon={Pill} green /><div><Heading>{medication.name}</Heading><p className="muted wrap-content">{medication.dosage}</p></div>
       {canManage && <Link className="button secondary small-button" href={"/medications?edit=" + medication.id}><Pencil size={15} /> Edit</Link>}
     </div>
     <div className="card-details">
@@ -148,7 +148,7 @@ export default async function Medications({ searchParams }: QueryPage) {
         {shownDoses.length ? upcoming ? <UpcomingDoses doses={shownDoses} zone={active.time_zone} profile={active.id} />
           : <ul>{shownDoses.map((dose) => <DoseRow key={dose.id} dose={dose} profile={active.id} manage={canManage}
             displayZone={history ? undefined : active.time_zone} />)}</ul>
-          : <EmptyState icon={Pill} title={history ? "No dose history" : upcoming ? "No upcoming doses" : "No doses today"}
+          : <EmptyState icon={Pill} green title={history ? "No dose history" : upcoming ? "No upcoming doses" : "No doses today"}
             text={history ? "Taken, skipped and missed doses will appear here." : "Check the start dates and frequency of your medication plans."} />}
         {!todayView && <Pagination page={page} more={doses.data.length > pageSize}
           href={(n) => "/medications?view=" + (history ? "history" : "upcoming") + "&page=" + n} />}
@@ -157,7 +157,7 @@ export default async function Medications({ searchParams }: QueryPage) {
         <div className="panel-heading"><div><h2>Medication plans</h2><p>Active plans and refill dates</p></div></div>
         {plans.length ? <div className="card-stack">
           {plans.slice(0, pageSize).map((medication) => <MedicationPlanCard key={medication.id} medication={medication} canManage={canManage} />)}
-        </div> : <div className="panel"><EmptyState icon={Pill} title="No medication plans in this view" text="Set up a plan to organise your next doses." /></div>}
+        </div> : <div className="panel"><EmptyState icon={Pill} green title="No medication plans in this view" text="Set up a plan to organise your next doses." /></div>}
         <Pagination page={page} more={plans.length > pageSize} href={(n) => "/medications?page=" + n} />
       </section>}
     </div>

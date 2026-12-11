@@ -22,15 +22,16 @@ export function EditorHeading({ title, description, href, back }: { title: strin
   </>;
 }
 
-export function EmptyState({ icon: Icon, title, text, action, heading: Heading = "h3" }: {
+export function EmptyState({ icon, green, title, text, action, heading: Heading = "h3" }: {
   icon: LucideIcon;
+  green?: boolean;
   title: string;
   text: string;
   action?: ReactNode;
   heading?: "h2" | "h3";
 }) {
   return <div className="empty-state">
-    <span className="icon-tile"><Icon size={22} strokeWidth={1.8} /></span>
+    <IconTile icon={icon} green={green} size={22} />
     <Heading>{title}</Heading><p>{text}</p>{action}
   </div>;
 }
@@ -53,8 +54,8 @@ export function Status({ status }: { status: string }) {
   </span>;
 }
 
-export function IconTile({ icon: Icon }: { icon: LucideIcon }) {
-  return <span className="icon-tile"><Icon aria-hidden="true" size={21} strokeWidth={1.8} /></span>;
+export function IconTile({ icon: Icon, green, size = 21 }: { icon: LucideIcon; green?: boolean; size?: number }) {
+  return <span className={green ? "icon-tile icon-tile-green" : "icon-tile"}><Icon aria-hidden="true" size={size} strokeWidth={1.8} /></span>;
 }
 
 export const eventStyles = {
@@ -72,7 +73,7 @@ export function ActivityRow({ event, details = false, action, heading: Heading =
 }) {
   const style = eventStyles[event.kind];
   return <li className="activity-row">
-    <IconTile icon={style.icon} />
+    <IconTile icon={style.icon} green />
     <div className="row-copy">
       <p className="small muted">{style.label}</p><Heading>{event.title}</Heading>
       {(details || event.kind !== "record") && <p className="wrap-content muted">{event.detail}</p>}

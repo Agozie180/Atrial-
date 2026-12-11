@@ -83,7 +83,7 @@ function HistoricalChart({ portfolio, days, changeDays, pending }: {
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <AreaChart data={series} margin={{ top: 10, right: 10, left: 5, bottom: 3 }}>
               <defs><linearGradient id="portfolio-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--ink)" stopOpacity={.16} /><stop offset="100%" stopColor="var(--ink)" stopOpacity={.03} />
+                <stop offset="0%" stopColor="var(--care-green)" stopOpacity={.19} /><stop offset="100%" stopColor="var(--care-green)" stopOpacity={.02} />
               </linearGradient></defs>
               <CartesianGrid stroke="var(--line)" vertical={false} />
               <XAxis dataKey="time" type="number" scale="time" domain={["dataMin", "dataMax"]} minTickGap={20}
@@ -93,7 +93,7 @@ function HistoricalChart({ portfolio, days, changeDays, pending }: {
               <Tooltip formatter={(value) => [estimatedMoney(Number(value)), "Estimated value"]}
                 labelFormatter={(time) => formatDay(new Date(Number(time)).toISOString().slice(0, 10))}
                 itemStyle={{ color: "var(--ink)" }} />
-              <Area type="linear" dataKey="value" name="Estimated value" stroke="var(--ink)" strokeWidth={2.3}
+              <Area type="linear" dataKey="value" name="Estimated value" stroke="var(--care-green)" strokeWidth={2.3}
                 fill="url(#portfolio-fill)" isAnimationActive={false} />
             </AreaChart>
           </ResponsiveContainer>
