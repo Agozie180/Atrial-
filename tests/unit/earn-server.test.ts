@@ -2,12 +2,55 @@ import { Keypair, SendTransactionError, TransactionMessage, VersionedTransaction
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EarnTransaction } from "../../src/lib/database.types";
 import { assetInfo, earnResubmitDelayMs, receiptMints } from "../../src/lib/earn";
-import { prepareOnChain, solSpendLimits, walletView } from "../../src/lib/earn-chain";
-import { earnStatus, submitEarn } from "../../src/lib/earn-server";
+import * as earnChain from "../../src/lib/earn-chain";
+import { earnSnapshot, earnStatus, submitEarn } from "../../src/lib/earn-server";
 
 vi.mock("server-only", () => ({}));
+vi.mock("../../src/lib/care-fund-server", () => ({ spotQuotes: async () => new Map() }));
 vi.mock("../../src/lib/privy/server", () => ({ verifiedEmbeddedWallet: vi.fn() }));
 vi.mock("../../src/lib/supabase/server", () => ({ createServiceClient: vi.fn() }));
+
+it.each([
+  { enabled: undefined, paused: undefined },
+  { enabled: "1", paused: "1" },
+])("returns fresh Earn rates for a new wallet when deposits are off ($enabled, $paused)", async ({ enabled, paused }) => {
+  vi.stubEnv("CARE_FUND_EARN_ENABLED", enabled);
+  vi.stubEnv("CARE_FUND_EARN_PAUSE_DEPOSITS", paused);
+  vi.stubEnv("CARE_FUND_SEND_ENABLED", undefined);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const quoteTime = Date.now() + 3_000;
+  const apys = { SOL: 3.92, USDC: 3.27, USDT: 4.33 };
+  const pool = vi.spyOn(earnChain, "lendPool").mockImplementation(async (_rpc, asset) => {
+    vi.setSystemTime(quoteTime);
+    const unit = 10n ** BigInt(assetInfo(asset).decimals);
+    return { rate: { variableApy: apys[asset], includesRewards: false, checkedAt: new Date().toISOString() }, unit, assetsPerUnit: unit };
+  });
+
+  const owner = Keypair.generate().publicKey;
+  const query = Object.assign(Promise.resolve({ data: [], error: null }), {
+    select() { return this; },
+    eq() { return this; },
+    order() { return this; },
+    limit() { return this; },
+    maybeSingle: async () => ({ data: null, error: null }),
+  });
+  const ctx = { owner, wallet: owner.toBase58(), userId: "fixture-user", service: { from: () => query }, rpc: {
+    getBalance: async () => 0, getTokenAccountsByOwner: async () => ({ value: [] }),
+  } } as unknown as Parameters<typeof earnSnapshot>[0];
+
+  try {
+    const snapshot = await earnSnapshot(ctx, false);
+    expect(snapshot.flags.deposits).toBe(false);
+    expect(snapshot.positions.map(({ asset, rate, depositLimit }) => [asset, rate?.variableApy ?? null, depositLimit])).toEqual([
+      ["SOL", apys.SOL, null], ["USDC", apys.USDC, null], ["USDT", apys.USDT, null], ["JUP", null, null],
+    ]);
+    expect(Date.parse(snapshot.asOf)).toBeGreaterThanOrEqual(quoteTime);
+  } finally {
+    pool.mockRestore();
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  }
+});
 
 function fixture(error: Error) {
   const owner = Keypair.generate();
@@ -124,8 +167,8 @@ it("reserves the network fee, minimum balance and missing token-account rent in 
     getAccountInfo: async () => null,
     simulateTransaction: async () => ({ value: { err: null } }),
   } as unknown as Connection;
-  const limits = await solSpendLimits(rpc, owner, await walletView(rpc, owner), true);
+  const limits = await earnChain.solSpendLimits(rpc, owner, await earnChain.walletView(rpc, owner), true);
   expect(limits).toEqual({ send: 99_104_120n, deposit: 95_025_560n });
-  const quote = await prepareOnChain(rpc, owner, { asset: "SOL", action: "send", destination: receiver.toBase58(), amount: limits.send });
+  const quote = await earnChain.prepareOnChain(rpc, owner, { asset: "SOL", action: "send", destination: receiver.toBase58(), amount: limits.send });
   expect(quote).toMatchObject({ expected_assets: "99104120", min_sol_lamports: "100000000" });
 });

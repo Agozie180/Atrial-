@@ -158,7 +158,6 @@ export async function earnSnapshot(ctx: Context, scan: boolean): Promise<EarnSna
   const incoming = await ctx.service.from("earn_deposits").select("*").eq("user_id", ctx.userId).eq("wallet", ctx.wallet)
     .order("slot", { ascending: false }).order("signature").limit(30);
   if (incoming.error) throw new Error("Deposit ledger unavailable");
-  const asOf = new Date().toISOString();
   const positions = await Promise.all(earnAssets.map(async (asset) => {
     const info = assetInfo(asset);
     const mint = new PublicKey(info.mint);
@@ -171,13 +170,14 @@ export async function earnSnapshot(ctx: Context, scan: boolean): Promise<EarnSna
     const shares = view.total(new PublicKey(receiptMints[asset]));
     const spendableShares = view.usable(new PublicKey(receiptMints[asset]));
     const [pool, solLimits] = await Promise.all([
-      flags.deposits || shares > 0n || pref ? lendPool(ctx.rpc, asset).catch(() => null) : null,
+      lendPool(ctx.rpc, asset).catch(() => null),
       asset === "SOL" && (flags.deposits || flags.sends)
         ? solSpendLimits(ctx.rpc, ctx.owner, view, flags.deposits).catch(() => null) : null,
     ]);
     const value = pool ? shares * pool.assetsPerUnit / pool.unit : shares === 0n ? 0n : null;
-    const price = freshPrice(quotes.get(info.id), Date.parse(asOf));
-    const rate = recentApy(pool?.rate ?? null, Date.now());
+    const now = Date.now();
+    const price = freshPrice(quotes.get(info.id), now);
+    const rate = recentApy(pool?.rate ?? null, now);
     const spendableValue = pool ? spendableShares * pool.assetsPerUnit / pool.unit : null;
     const maxRedeem = spendableValue?.toString() ?? null;
     const ledgerRows = confirmed.filter((row) => row.asset === asset);
@@ -197,7 +197,7 @@ export async function earnSnapshot(ctx: Context, scan: boolean): Promise<EarnSna
       rate, maxRedeem, depositLimit: depositLimit?.toString() ?? null, optedIn: !!pref, auto: autoSinceSlot != null, goalId: pref?.goal_id ?? null,
       suggestion: candidate && suggested > 0n ? { signature: candidate.signature, amount: suggested.toString() } : null };
   }));
-  return { positions, flags, latest: latest ? review(latest) : null, asOf, scanIncomplete,
+  return { positions, flags, latest: latest ? review(latest) : null, asOf: new Date().toISOString(), scanIncomplete,
     deposits: incoming.data.slice(0, 6).map(({ asset, signature, amount, slot }) => ({ asset, signature, amount, slot })) };
 }
 

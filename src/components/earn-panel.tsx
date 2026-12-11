@@ -51,6 +51,7 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
   const [savingAuto, setSavingAuto] = useState<EarnAsset | null>(null);
   const working = useRef(false);
   const revision = useRef(0);
+  const snapshotClock = useRef<{ asOf: number; receivedAt: number } | null>(null);
   const reviewStatus = useRef<EarnReview | null>(null);
   const signedApproval = useRef<{ id: string; wire: string; retryAt: number } | null>(null);
   const transaction = useRef<HTMLDivElement>(null);
@@ -66,10 +67,14 @@ export function EarnPanel({ goals, sign, transport = requestEarn, onSnapshot, de
 
   const load = useCallback(async (signal?: AbortSignal) => {
     const generation = ++revision.current;
-    setCheckedAt(Date.now());
+    const clock = snapshotClock.current;
+    // Advance the last server timestamp using elapsed time on this device.
+    if (clock) setCheckedAt(clock.asOf + (performance.now() - clock.receivedAt));
     const next = await transport({ op: "snapshot", scan: !demo }, signal) as EarnSnapshot;
     if (signal?.aborted || generation !== revision.current) return;
-    setCheckedAt(Date.now());
+    const asOf = Date.parse(next.asOf);
+    snapshotClock.current = { asOf, receivedAt: performance.now() };
+    setCheckedAt(asOf);
     setSnapshot(next);
     onSnapshot?.(next);
     if (next.latest && (!reviewStatus.current || reviewStatus.current.id === next.latest.id) && !working.current) showReview(next.latest);

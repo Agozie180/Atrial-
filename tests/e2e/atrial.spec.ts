@@ -707,6 +707,10 @@ test("Receive shows full address, reports clipboard results and checks confirmed
 
 test("judges can opt in, approve simulated Earn, partially redeem and see a simulated failure without signing in", async ({ page }) => {
   const financialRequests: string[] = [];
+  await page.addInitScript(() => {
+    const now = Date.now;
+    Date.now = () => now() - 10_000;
+  });
   page.on("request", (request) => {
     const url = request.url();
     if (/api\/care-fund|api\.jup\.ag|solana\.com|privy\.io/.test(url)) financialRequests.push(url);
@@ -717,6 +721,7 @@ test("judges can opt in, approve simulated Earn, partially redeem and see a simu
   await expect(page.getByRole("heading", { name: "Atrial judge demo" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Family care" })).toBeVisible();
   const earn = page.getByRole("region", { name: "Simulated Care Fund Earn" });
+  await expect(earn.getByText("3.00% Example APY", { exact: true })).toHaveCount(3);
   const status = earn.getByLabel("Earn transaction status");
   await earn.getByRole("button", { name: "Opt in to USDC Earn" }).click();
   const auto = earn.getByRole("checkbox", { name: "USDC Auto Earn approvals" });
