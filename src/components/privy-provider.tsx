@@ -1,7 +1,7 @@
 "use client";
 
 import { PrivyProvider, type PrivyClientConfig } from "@privy-io/react-auth";
-import { toSolanaWalletConnectors } from "@privy-io/react-auth/solana";
+import { defaultSolanaRpcsPlugin, toSolanaWalletConnectors } from "@privy-io/react-auth/solana";
 
 const config: PrivyClientConfig = {
   appearance: {
@@ -13,6 +13,7 @@ const config: PrivyClientConfig = {
   },
   externalWallets: { solana: { connectors: toSolanaWalletConnectors({ shouldAutoConnect: false }) } },
   embeddedWallets: { solana: { createOnLogin: "all-users" } },
+  plugins: [defaultSolanaRpcsPlugin()],
 };
 
 export function AtrialPrivyProvider({ appId, children }: { appId: string; children: React.ReactNode }) {
