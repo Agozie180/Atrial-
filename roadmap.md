@@ -2,6 +2,8 @@
 
 Atrial is live on the web. I’ll launch it on the Solana Mobile dApp Store, Google Play Store and Apple App Store. Before each submission, test one routine on the target devices. Add a visit, open its reminder, share the care profile and check the amount left to save. [Open Atrial](https://atrial-6j5s.vercel.app/)
 
+The web baseline includes owner-reported funding, Earn use, a send to another address and a Family care manager invitation as of 12 December 2026. Store and device testing remains part of the rollout below. [Validation details](docs/audit-2026-12-10.md#12-december-2026-current-status)
+
 ## Solana Mobile dApp Store
 
 Start with a signed Android build on Seeker. Test first sign-in, returning from a compatible Solana wallet, and opening a caregiver invitation or reminder when Atrial is closed. Show a visit linked to a Care Fund goal in the store listing so people can see where the wallet comparison fits. Submit the tested build through the publisher portal. [Solana Mobile publishing guide](https://docs.solanamobile.com/dapp-store/submit-new-app)

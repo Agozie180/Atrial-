@@ -1,6 +1,8 @@
 # Atrial judge guide
 
-Atrial runs on Solana mainnet. Start with a $100 eye exam: add the appointment, set its reminder, invite a caregiver to view the care profile and record $25 saved toward the goal. This guide covers the hosted app, the CoinGecko price comparison, optional Care Fund Earn and a local setup against mainnet.
+Atrial runs on Solana mainnet. Start with a $100 eye exam: add the appointment, set its reminder, invite a caregiver to view or manage the care profile and record $25 saved toward the goal. This guide covers the hosted app, CoinGecko prices, Care Fund Earn, external sends and a local setup against mainnet.
+
+On 12 December 2026, the owner reported successful funding, Earn use, a send to a different address and a manager invitation to another email. [Validation details](docs/audit-2026-12-10.md#12-december-2026-current-status)
 
 ## Where CoinGecko fits
 
@@ -13,10 +15,10 @@ Switch between 7, 30 and 90 days to see how often today’s holdings would have 
 ### Use the hosted app
 
 1. Select **Get started** and choose email, Google, X or **Connect with wallet**. Create an appointment with sample care details and choose **Plan cost** to link a savings goal. Use a $100 target and record $25 saved to recreate the eye exam example. [Open Atrial](https://atrial-6j5s.vercel.app/)
-2. In **Care Fund → Solana wallet comparison**, select the connect button for a Wallet Standard wallet such as Phantom or Solflare. Use an address that holds SOL, USDC, USDT or JUP to see a USD estimate. This comparison reads confirmed mainnet balances without submitting a transaction. On a phone, use **Open in Phantom** or **Open in Solflare** when offered.
-3. Check **Estimated wallet value**, the price timestamps and the goal’s wallet-only coverage. In **Portfolio market history**, switch **Chart range** from **30 days** to **7 days**. Then choose **Disconnect** and check that the goal still shows the amount you recorded as saved.
-4. In **Family care**, add a dependant and open **Manage caregiver access**. Enter the caregiver’s email, choose **Can view care** and share the invitation link. The recipient signs in with that email and accepts the role.
-5. When Care Fund Earn is enabled, opt in for an eligible asset, review a deposit and approve it in Privy. Each deposit, withdrawal, redemption and external send needs a wallet signature. [Mainnet Earn owner check](docs/care-fund-earn.md#tiny-amount-owner-check)
+2. Open **Care Fund → Your Solana wallet**. The app loads the active address used by Settings, Receive and Earn automatically. Open **Receive** to copy the address or fund it with SOL, USDC, USDT or JUP. A linked external wallet is used when active; an account without a linked Solana wallet gets an embedded wallet automatically. Reading balances and prices requires no transaction signature.
+3. Check **Estimated wallet value**, the price timestamps and the goal’s wallet-only coverage. In **Portfolio market history**, switch **Chart range** from **30 days** to **7 days**. Edit the goal’s recorded savings and check that the wallet estimate remains a separate figure.
+4. In **Family care**, add a dependant and open **Manage caregiver access**. Enter the caregiver’s email, choose **Can manage care** or **Can view care** and share the invitation link. The recipient signs in with that verified email and accepts the role. Managers can update care records; viewers have read access.
+5. When Care Fund Earn is enabled, opt in for eligible SOL, USDC or USDT, review a deposit and choose **Approve in wallet**. Each deposit, withdrawal, redemption and external send needs approval in the active wallet. When Send is enabled, use **Send** for an available supported asset, enter and confirm the destination address, then check the completed transfer on Explorer. JUP supports Receive and Send; JUP Earn is unavailable. [Mainnet Earn owner check](docs/care-fund-earn.md#tiny-amount-owner-check)
 
 ### Run locally against mainnet
 
@@ -29,7 +31,7 @@ npx --yes supabase@2.122.1 migration up --local
 npx --yes supabase@2.122.1 status
 ```
 
-Use `.env.example` to create `.env.local`. Fill in the Supabase URL, publishable key and service-role key from the local stack. The database and test care records stay local while the wallet comparison reads Solana mainnet. [Environment template](.env.example)
+Use `.env.example` to create `.env.local`. Fill in the Supabase URL, publishable key and service-role key from the local stack. The database and test care records stay local while Care Fund reads Solana mainnet. [Environment template](.env.example)
 
 ```dotenv
 NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
