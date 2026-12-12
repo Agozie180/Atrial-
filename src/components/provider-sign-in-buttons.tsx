@@ -1,9 +1,9 @@
 import Image from "next/image";
 
 const methods = {
-  google: { label: "Continue with Google", icon: "/sign-in-google.png" },
+  google: { label: "Continue with Google", icon: "/sign-in-google-color.png" },
   twitter: { label: "Continue with X", icon: "/sign-in-x.png" },
-  solana: { label: "Sign in with a Solana wallet", icon: "/sign-in-solana.svg" },
+  solana: { label: "Sign in with a Solana wallet", icon: "/sign-in-solana.png" },
 } as const;
 
 type Provider = keyof typeof methods;

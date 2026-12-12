@@ -37,7 +37,6 @@ export default async function Home({ searchParams }: QueryPage) {
           <p className="hero-description">Organise medications, appointments and medical tests, and plan for care expenses in one private workspace for you and your family.</p>
           <div className="hero-actions">
             <GetStarted icon={<ArrowRight size={18} aria-hidden="true" />} />
-            <Link href="/demo" className="button secondary">Try the judge demo <ArrowRight size={17} /></Link>
           </div>
         </div>
         <div className="hero-art">
@@ -77,7 +76,7 @@ export default async function Home({ searchParams }: QueryPage) {
     </main>
     <footer className="public-footer"><div className="public-container footer-inner">
       <Brand /><nav aria-label="About Atrial" className="wallet-controls"><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link>
-        <Link href="/contact">Contact</Link><Link href="/demo">Judge demo</Link></nav>
+        <Link href="/contact">Contact</Link></nav>
     </div></footer>
   </div></PublicAuth>;
 }

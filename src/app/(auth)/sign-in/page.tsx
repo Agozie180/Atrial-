@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AuthScreen } from "@/components/auth-screen";
 import { GetStarted } from "@/components/get-started";
@@ -20,7 +19,6 @@ export default async function SignIn({ searchParams }: QueryPage) {
       description={invited ? "Continue with the email address the profile owner invited." : "Access your private care workspace."}>
       <div className="auth-options">
         <GetStarted />
-        <Link href="/demo" className="text-link small">Try the judge demo</Link>
       </div>
     </AuthScreen>
   </PublicAuth>;

@@ -1,15 +1,6 @@
 # Atrial judge guide
 
-Start with a $100 eye exam. Atrial puts the appointment, its reminder, the people helping with care and the amount left to save in the same workspace. The public demo opens without an account or wallet and uses sample records and simulated approvals. [Open the judge demo](https://atrial-6j5s.vercel.app/demo)
-
-## Three-minute walkthrough
-
-1. Open **Care overview**. Maya’s morning vitamin is marked Taken, her eye exam is Scheduled, and her annual blood test is Completed.
-2. Open **Family care** and expand **Sample caregiver access**. Sam can view Jordan’s care profile. Maya manages invitations and can remove access. In **Care Fund**, the sample eye exam has a $100 target, $25 recorded saved and $75 left to save.
-3. In **Simulated Care Fund Earn**, choose **Opt in to USDC Earn** and **Add USDC**. Enter `0.5` in **Amount (USDC)**, choose **Review transaction**, then **Approve simulation**. Wait for **Simulated · confirmed**. The sample earning position now shows `10.5 USDC`.
-4. Choose **Withdraw USDC**, enter `2`, review and approve the simulation. The position shows `8.5 USDC`. The eye exam’s recorded savings still show $25.
-
-To see how Atrial handles a failed approval, check **Simulate a failed transaction on the next approval** and repeat the withdrawal with `1` USDC. The transaction shows **Simulated · failed** and the position stays at `8.5 USDC`.
+Atrial runs on Solana mainnet. Start with a $100 eye exam: add the appointment, set its reminder, invite a caregiver to view the care profile and record $25 saved toward the goal. This guide covers the hosted app, the CoinGecko price comparison, optional Care Fund Earn and a local setup against mainnet.
 
 ## Where CoinGecko fits
 
@@ -24,6 +15,8 @@ Switch between 7, 30 and 90 days to see how often today’s holdings would have 
 1. Select **Get started** and choose email, Google, X or **Connect with wallet**. Create an appointment with sample care details and choose **Plan cost** to link a savings goal. Use a $100 target and record $25 saved to recreate the eye exam example. [Open Atrial](https://atrial-6j5s.vercel.app/)
 2. In **Care Fund → Solana wallet comparison**, select the connect button for a Wallet Standard wallet such as Phantom or Solflare. Use an address that holds SOL, USDC, USDT or JUP to see a USD estimate. This comparison reads confirmed mainnet balances without submitting a transaction. On a phone, use **Open in Phantom** or **Open in Solflare** when offered.
 3. Check **Estimated wallet value**, the price timestamps and the goal’s wallet-only coverage. In **Portfolio market history**, switch **Chart range** from **30 days** to **7 days**. Then choose **Disconnect** and check that the goal still shows the amount you recorded as saved.
+4. In **Family care**, add a dependant and open **Manage caregiver access**. Enter the caregiver’s email, choose **Can view care** and share the invitation link. The recipient signs in with that email and accepts the role.
+5. When Care Fund Earn is enabled, opt in for an eligible asset, review a deposit and approve it in Privy. Each deposit, withdrawal, redemption and external send needs a wallet signature. [Mainnet Earn owner check](docs/care-fund-earn.md#tiny-amount-owner-check)
 
 ### Run locally against mainnet
 

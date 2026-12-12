@@ -154,7 +154,6 @@ summary { cursor: pointer; }
 .sign-in-social { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .sign-in-methods .button { padding-inline: 10px; }
 .sign-in-methods img { flex: 0 0 18px; object-fit: contain; }
-.sign-in-methods img, #privy-dialog :is(img, svg) { filter: grayscale(1); }
 
 /* Privy's white theme still supplies its own accent, feedback and control colors. */
 #privy-dialog[role="dialog"] {
@@ -419,9 +418,6 @@ summary { cursor: pointer; }
 .legal-page h1 { font-size: clamp(2.4rem, 7vw, 4.1rem); }
 .legal-page h2 { font-size: 1.35rem; }
 .legal-page section p, .legal-page section .wallet-controls { margin-top: 8px; }
-.demo-page { padding-block: 22px 60px; }
-.demo-banner h1 { font-size: clamp(1.9rem, 6vw, 3rem); }
-.demo-banner p { margin-block: 8px 12px; color: var(--muted); }
 .earn-panel { color: var(--ink); border-radius: 10px; padding: clamp(12px, 2.2vw, 22px); }
 .earn-heading { flex-wrap: wrap; margin-bottom: 0; padding: clamp(16px, 2.7vw, 25px); background: var(--paper); border-radius: 7px; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
 .earn-heading h2 { font: 400 clamp(2rem, 4vw, 3rem)/1 var(--serif); }

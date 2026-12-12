@@ -18,10 +18,10 @@ Use TestFlight to check the same care routine on an iPhone, including reminder d
 
 During closed testing, invite family caregivers and people who manage recurring medications or visits to add one upcoming care item. Follow up after the scheduled reminder to find out whether it arrived and opened the right record.
 
-After the store launches, publish a short eye exam walkthrough and put all three install links alongside the web demo. Share the walkthrough with caregiver and patient-support groups, community health organisers and Solana Mobile users. Use a Seeker recording to show the Care Fund wallet comparison. In live demos, help people set up their first appointment or medication and collect feedback through Atrial’s contact page. [Public demo](https://atrial-6j5s.vercel.app/demo) · [Contact Atrial](https://atrial-6j5s.vercel.app/contact)
+After the store launches, publish a short eye exam walkthrough and put all three install links alongside the live app. Share the walkthrough with caregiver and patient-support groups, community health organisers and Solana Mobile users. Use a Seeker recording to show the Care Fund wallet comparison. In live demos, help people set up their first appointment or medication and collect feedback through Atrial’s contact page. [Open Atrial](https://atrial-6j5s.vercel.app/) · [Contact Atrial](https://atrial-6j5s.vercel.app/contact)
 
 Track how many users add a first care item, return within seven days and accept a caregiver invitation. Use event counts and voluntary feedback to decide what to fix, then share the improvements with the communities that tried Atrial.
 
 ### Launch message
 
-> Coordinating a family member’s next visit? Add it to their Atrial care profile, share the schedule with another caregiver and see how much is left to set aside. [Try it with a sample eye exam](https://atrial-6j5s.vercel.app/demo)
+> Coordinating a family member’s next visit? Add it to their Atrial care profile, share the schedule with another caregiver and see how much is left to set aside. [Open Atrial](https://atrial-6j5s.vercel.app/)

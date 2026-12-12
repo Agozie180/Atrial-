@@ -27,13 +27,12 @@ const explorer = (sig: string) => "https://explorer.solana.com/tx/" + sig;
 type GoalOption = Pick<GoalWithCare, "id" | "name">;
 type Draft = { position: EarnPosition; action: EarnAction };
 
-export function EarnPanel({ goals, sign, signingReady = true, transport = requestEarn, onSnapshot, demo = false }: {
+export function EarnPanel({ goals, sign, signingReady = true, transport = requestEarn, onSnapshot }: {
   goals: GoalOption[];
   sign: (wire: string) => Promise<string>;
   signingReady?: boolean;
   transport?: EarnTransport;
   onSnapshot?: (snapshot: EarnSnapshot) => void;
-  demo?: boolean;
 }) {
   const [snapshot, setSnapshot] = useState<EarnSnapshot | null>(null);
   const [checkedAt, setCheckedAt] = useState(0);
@@ -65,7 +64,7 @@ export function EarnPanel({ goals, sign, signingReady = true, transport = reques
     setReview(value);
   }, []);
 
-  const load = useCallback(async (signal?: AbortSignal, scan = !demo) => {
+  const load = useCallback(async (signal?: AbortSignal, scan = true) => {
     const generation = ++revision.current;
     const clock = snapshotClock.current;
     const current = reviewStatus.current;
@@ -82,7 +81,7 @@ export function EarnPanel({ goals, sign, signingReady = true, transport = reques
     if (next.latest && !working.current && reviewStatus.current === current && (!current || current.id === next.latest.id)) {
       showReview(next.latest);
     }
-  }, [demo, onSnapshot, showReview, transport]);
+  }, [onSnapshot, showReview, transport]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -130,9 +129,9 @@ export function EarnPanel({ goals, sign, signingReady = true, transport = reques
         }
       }
       finally { reading = false; }
-    }, demo ? 500 : 7000);
+    }, 7000);
     return () => { controller.abort(); window.clearInterval(timer); };
-  }, [checkingSubmission, demo, id, load, showReview, status, transport]);
+  }, [checkingSubmission, id, load, showReview, status, transport]);
 
   useEffect(() => {
     if (!focusTransaction.current || !transaction.current) return;
@@ -193,9 +192,9 @@ export function EarnPanel({ goals, sign, signingReady = true, transport = reques
       if (!current.wire) throw new Error("This approval expired. Refresh the transaction status.");
       let wire: string;
       try { wire = await sign(current.wire); }
-      catch { throw new Error(demo ? "Simulated signature declined. You can retry or cancel." : "Wallet approval was declined or unavailable. You can retry or cancel."); }
+      catch { throw new Error("Wallet approval was declined or unavailable. You can retry or cancel."); }
       const approval = { id: current.id, wire, retryAt: Date.now() + earnResubmitDelayMs };
-      if (!demo) signedApproval.current = approval;
+      signedApproval.current = approval;
       setCheckingId(current.id);
       try {
         const next = await submitEarnApproval(transport, current.id, wire);
@@ -253,7 +252,7 @@ export function EarnPanel({ goals, sign, signingReady = true, transport = reques
           disabled={draftBalance === "0"}
           onClick={() => setAmount(displayAmount((BigInt(draftBalance) * BigInt(percent) / 100n).toString(), draft.position.asset))}>{percent}%</button>)}</div>
       </> : <p className="small muted">Redeem all available receipt shares to your Atrial wallet.</p>}
-      {!demo && draft.action === "deposit" && draft.position.asset !== "SOL" &&
+      {draft.action === "deposit" && draft.position.asset !== "SOL" &&
         <p className="small muted">Your Atrial wallet needs native SOL for the network fee and any token-account rent.</p>}
       {draft.action === "send" && <>
         <p className="small muted">Solana mainnet only. Check that the recipient supports the asset. Confirmed transfers are irreversible.</p>
@@ -269,27 +268,27 @@ export function EarnPanel({ goals, sign, signingReady = true, transport = reques
         <button className="button secondary small-button" type="button" onClick={() => { setDraft(null); setError(""); }} disabled={busy}>Cancel</button></div>
     </form>}
     {!draft && review && <div className="list-card section-stack" aria-label="Earn transaction status">
-      <div><h3>{actionLabels[review.action]}</h3><p role="status"><strong>{demo ? "Simulated · " + review.status : checkingSubmission ? "Checking submission" : statusLabels[review.status]}</strong></p></div>
+      <div><h3>{actionLabels[review.action]}</h3><p role="status"><strong>{checkingSubmission ? "Checking submission" : statusLabels[review.status]}</strong></p></div>
       <dl className="earn-metrics small"><dt>{review.action === "redeem" ? "Estimated amount" : "Amount"}</dt>
         <dd>{review.wrappedSol ? displayAmount(review.expectedAssets, "SOL") + " wrapped SOL" : format(review.expectedAssets, review.asset)}</dd>
         {review.expectedShares !== "0" && <><dt>{review.action === "deposit" ? "Estimated receipt shares" : "Receipt shares to burn"}</dt><dd>{displayAmount(review.expectedShares, review.asset)}</dd></>}
-        {review.action !== "send" && <><dt>{demo ? "Example protocol" : "Protocol"}</dt><dd>{demo ? "Demo lending pool" : "Jupiter Lend"}</dd></>}
-        <dt>Destination</dt><dd className="wrap-content">{demo ? "Demo wallet or pool" : review.destination}</dd>
+        {review.action !== "send" && <><dt>Protocol</dt><dd>Jupiter Lend</dd></>}
+        <dt>Destination</dt><dd className="wrap-content">{review.destination}</dd>
         <dt>Network fee</dt><dd>{format(review.feeLamports, "SOL")}</dd>
         <dt>Minimum native SOL</dt><dd>{format(review.minimumSol, "SOL")} includes the fee, applicable rent and required balance</dd>
       </dl>
-      {!demo && review.signature && review.failure !== "preflight-rejected" &&
+      {review.signature && review.failure !== "preflight-rejected" &&
         <a className="text-link" href={explorer(review.signature)} target="_blank" rel="noreferrer">View on Solana Explorer <ExternalLink size={14} /></a>}
       {review.failure === "preflight-rejected" && <p className="small muted">Solana rejected the transaction during simulation. Refresh your balances and review a new transaction.</p>}
       {review.failure === "accounting-unavailable" && <p className="small muted">Atrial is still syncing the balance details for this confirmed transaction.</p>}
       {issue}
       {review.status === "prepared" && !checkingSubmission && <div className="wallet-controls">
         <button type="button" className="button primary small-button" disabled={busy || !signingReady} onClick={() => approve(review)}>
-          {busy ? "Waiting for approval…" : !signingReady ? "Connecting wallet…" : demo ? "Approve simulation" : "Approve in Privy"}
+          {busy ? "Waiting for approval…" : !signingReady ? "Connecting wallet…" : "Approve in Privy"}
         </button>
         <button type="button" className="button secondary small-button" disabled={busy} onClick={() => run(async () => showReview(await transport({ op: "cancel", id: review.id }) as EarnReview))}>Cancel approval</button>
       </div>}
-      {!demo && (checkingSubmission || review.status === "pending") && <div className="wallet-controls">
+      {(checkingSubmission || review.status === "pending") && <div className="wallet-controls">
         <button type="button" className="button secondary small-button" disabled={busy} onClick={() => run(async () => {
           const next = await checkStatus(review);
           if (next && next.status !== "pending") void load(undefined, false).catch(() => undefined);
@@ -300,19 +299,18 @@ export function EarnPanel({ goals, sign, signingReady = true, transport = reques
     </div>}
     </div>;
 
-  return <section className="panel section-stack earn-panel" aria-label={demo ? "Simulated Care Fund Earn" : "Care Fund Earn"}>
-    <div className="panel-heading earn-heading"><div><h2>{demo ? "Simulated Care Fund Earn" : "Care Fund Earn"}</h2>
-      <p>{demo ? "Practice with invented balances, example rates and simulated approvals." :
-        "Lend from your Atrial wallet. Earnings begin after you approve a deposit and it confirms on Solana."}</p></div>
+  return <section className="panel section-stack earn-panel" aria-label="Care Fund Earn">
+    <div className="panel-heading earn-heading"><div><h2>Care Fund Earn</h2>
+      <p>Lend from your Atrial wallet. Earnings begin after you approve a deposit and it confirms on Solana.</p></div>
       <button type="button" className="button secondary small-button" disabled={busy} onClick={() => run(async () => {
         setRefreshError("");
         if (review) await checkStatus(review);
         await load().catch(() => setRefreshError("Couldn’t refresh Earn balances. Try again shortly."));
       })}><RefreshCw size={15} /> Refresh Earn</button></div>
-    {!demo && <details className="card-notes"><summary>Risks and wallet control</summary>
+    <details className="card-notes"><summary>Risks and wallet control</summary>
       <p className="small muted">Atrial is not a bank. Funds are not insured. APY changes and may fall to zero. Jupiter Lend can lose principal through smart-contract, liquidity, oracle, governance or asset failures. Stablecoins can lose their peg. SOL can decline in price. Protocol liquidity can delay withdrawals. Only risk funds you can afford to lose.</p>
       <p className="small muted">Privy provides the embedded wallet. You approve each transaction. Access depends on your Privy sign-in or a wallet recovery method you set up. Verify recovery before funding the wallet.</p>
-    </details>}
+    </details>
     {!draft && !review && issue}
     {refreshError && <p role="status" className="small muted">{refreshError}</p>}
     {!snapshot && !refreshError && <p role="status" className="small muted">Checking wallet balances and earning positions…</p>}
@@ -330,7 +328,7 @@ export function EarnPanel({ goals, sign, signingReady = true, transport = reques
       return <article className="list-card section-stack earn-asset" key={asset}>
         <div className="earn-asset-heading"><h3>{asset}</h3>
           {asset === "JUP" ? <p className="small muted">Earn unavailable</p> :
-            <p className="earn-rate">{rate ? `${rate.variableApy.toFixed(2)}%` : "Unavailable"} <span>{demo ? "Example APY" : "Variable APY"}</span></p>}
+            <p className="earn-rate">{rate ? `${rate.variableApy.toFixed(2)}%` : "Unavailable"} <span>Variable APY</span></p>}
         </div>
         <dl className="earn-metrics small">
           <dt>Available wallet balance</dt><dd>{format(position.walletAmount, asset)}{position.wrappedSol && position.wrappedSol !== "0" ? " + " + displayAmount(position.wrappedSol, "SOL") + " wrapped SOL" : ""}</dd>
@@ -342,7 +340,7 @@ export function EarnPanel({ goals, sign, signingReady = true, transport = reques
             {position.earned && <><dt>Recorded on-chain principal</dt><dd>{format(position.earned.principal, asset)}</dd></>}
           </>}
         </dl>
-        {rate && !demo && <p className="small muted">{rate.includesRewards ? "Includes pool rewards." : "Lending yield."}{" "}Checked {timeFormat.format(new Date(rate.checkedAt))} UTC using Jupiter Lend on Solana.</p>}
+        {rate && <p className="small muted">{rate.includesRewards ? "Includes pool rewards." : "Lending yield."}{" "}Checked {timeFormat.format(new Date(rate.checkedAt))} UTC using Jupiter Lend on Solana.</p>}
         {asset === "SOL" && <p className="small muted">Yield is measured in SOL. The USD estimate varies with SOL’s price. Redemptions return wrapped SOL to this wallet.</p>}
         {asset !== "JUP" && position.optedIn && <>
           <label className="field small"><span>Allocate this position to a goal</span><select aria-label={"Allocate " + asset + " to a goal"} value={position.goalId ?? ""} disabled={busy}
@@ -369,7 +367,7 @@ export function EarnPanel({ goals, sign, signingReady = true, transport = reques
             <button type="button" className="button secondary small-button" disabled={busy || locked || !position.maxRedeem || position.maxRedeem === "0"} onClick={() => begin(position, "withdraw")}>Withdraw {asset}</button>
             <button type="button" className="button secondary small-button" disabled={busy || locked || !position.maxRedeem || position.maxRedeem === "0"} onClick={() => begin(position, "redeem")}>Redeem all {asset}</button>
           </>}
-          {snapshot.flags.sends && !demo && <button type="button" className="button secondary small-button" disabled={busy || locked || !spendable} onClick={() => begin(position, "send")}>Send {asset}</button>}
+          {snapshot.flags.sends && <button type="button" className="button secondary small-button" disabled={busy || locked || !spendable} onClick={() => begin(position, "send")}>Send {asset}</button>}
         </div>
         {snapshot.flags.deposits && position.optedIn && spendable && !canDeposit &&
           <p className="small muted">{position.depositLimit === null ? "The pool or fee quote is unavailable. Refresh Earn to try again." :
@@ -380,8 +378,8 @@ export function EarnPanel({ goals, sign, signingReady = true, transport = reques
     })}</div>}
     {snapshot?.scanIncomplete && <p className="small muted" role="status">Incoming transfers could not be checked. Refresh Earn to retry.</p>}
     {!!snapshot?.deposits.length && <details className="card-notes"><summary>Recent incoming transfers</summary><ul className="small">
-      {snapshot.deposits.map((item) => <li key={item.signature + item.asset}>{format(item.amount, item.asset)} · {demo ? "Simulated deposit" :
-        <a className="text-link" href={explorer(item.signature)} target="_blank" rel="noreferrer">Finalized on Solana</a>}</li>)}
+      {snapshot.deposits.map((item) => <li key={item.signature + item.asset}>{format(item.amount, item.asset)} ·{" "}
+        <a className="text-link" href={explorer(item.signature)} target="_blank" rel="noreferrer">Finalized on Solana</a></li>)}
     </ul></details>}
   </section>;
 }

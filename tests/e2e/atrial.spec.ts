@@ -79,6 +79,22 @@ test.afterEach(async () => {
   if (test.info().status === "passed") expect(browserErrors).toEqual([]);
 });
 
+test("the judge demo is unavailable and public pages no longer offer it", async ({ page }) => {
+  for (const path of ["/demo", "/demo?section=earn"]) {
+    const response = await page.request.get(path);
+    expect(response.status()).toBe(404);
+    expect(await response.text()).not.toContain("Simulated Care Fund Earn");
+  }
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const path of ["/", "/sign-in", "/terms"]) {
+      await page.goto(path);
+      await expect(page.locator('a[href="/demo"], a[href^="/demo?"]')).toHaveCount(0);
+      await expect(page.getByText(/judge demo|simulated approvals|simulated Care Fund Earn/i)).toHaveCount(0);
+    }
+  }
+});
+
 test("public entry points are responsive and private routes require authentication", async ({ page, baseURL }, info) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /your peace of mind/i })).toBeVisible();
@@ -705,59 +721,6 @@ test("Receive shows full address, reports clipboard results and checks confirmed
   await expect(page.locator(".portfolio-value")).toHaveText("Price incomplete");
 });
 
-test("judges can opt in, approve simulated Earn, partially redeem and see a simulated failure without signing in", async ({ page }) => {
-  const financialRequests: string[] = [];
-  await page.addInitScript(() => {
-    const now = Date.now;
-    Date.now = () => now() - 10_000;
-  });
-  page.on("request", (request) => {
-    const url = request.url();
-    if (/api\/care-fund|api\.jup\.ag|solana\.com|privy\.io/.test(url)) financialRequests.push(url);
-  });
-  await page.setViewportSize({ width: 360, height: 850 });
-  await page.goto("/");
-  await page.getByRole("link", { name: "Try the judge demo" }).click();
-  await expect(page.getByRole("heading", { name: "Atrial judge demo" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Family care" })).toBeVisible();
-  const earn = page.getByRole("region", { name: "Simulated Care Fund Earn" });
-  await expect(earn.getByText("3.00% Example APY", { exact: true })).toHaveCount(3);
-  const usdc = earn.getByRole("article").filter({ has: page.getByRole("heading", { name: "USDC", exact: true }) });
-  const status = usdc.getByLabel("Earn transaction status");
-  await earn.getByRole("button", { name: "Opt in to USDC Earn" }).click();
-  const auto = earn.getByRole("checkbox", { name: "USDC Auto Earn approvals" });
-  await auto.click();
-  await expect(auto).toBeChecked();
-  await expect(status).toHaveCount(0);
-  await earn.getByRole("button", { name: "Review 35 USDC for Earn" }).click();
-  const amount = usdc.getByLabel("Amount (USDC)");
-  await expect(amount).toHaveValue("35");
-  await amount.fill("0.5");
-  await earn.getByRole("button", { name: "Review transaction" }).click();
-  await expect(status.getByRole("status")).toHaveText("Simulated · prepared");
-  await expect(earn.getByText("35 USDC", { exact: true })).toBeVisible();
-  await earn.getByRole("button", { name: "Approve simulation" }).click();
-  await expect(status.getByRole("status")).toHaveText("Simulated · pending");
-  await expect(status.getByRole("status")).toHaveText("Simulated · confirmed");
-  await expect(earn.getByText("10.5 USDC · $10.50 estimate")).toBeVisible();
-  await earn.getByRole("button", { name: "Withdraw USDC" }).click();
-  await earn.getByLabel("Amount (USDC)").fill("2");
-  await earn.getByRole("button", { name: "Review transaction" }).click();
-  await earn.getByRole("button", { name: "Approve simulation" }).click();
-  await expect(earn.getByText("8.5 USDC · $8.50 estimate")).toBeVisible();
-  await page.getByLabel("Simulate a failed transaction on the next approval").check();
-  await earn.getByRole("button", { name: "Withdraw USDC" }).click();
-  await earn.getByLabel("Amount (USDC)").fill("1");
-  await earn.getByRole("button", { name: "Review transaction" }).click();
-  await earn.getByRole("button", { name: "Approve simulation" }).click();
-  await expect(status.getByRole("status")).toHaveText("Simulated · failed");
-  await expect(earn.getByText("8.5 USDC · $8.50 estimate")).toBeVisible();
-  await expect(earn.getByRole("link", { name: /Solana Explorer/ })).toHaveCount(0);
-  await expect(page).toHaveURL(/\/demo$/);
-  expect(page.context().pages()).toHaveLength(1);
-  expect(financialRequests).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
-});
 
 test("Settings exports only the signed-in account and deletes a disposable Atrial account", async ({ page }) => {
   const user = await createAccount("Data control test account");

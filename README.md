@@ -10,7 +10,7 @@
 
 Atrial brings medications, appointments, lab tests, care history and family care into one private workspace. **Care Fund is a core feature of Atrial.** Turn the cost of an upcoming visit or test into a savings goal, record what you’ve saved and see what’s left on your personal dashboard. [Long Tail Consumer Apps hackathon](https://superteam.fun/earn/listing/long-tail-consumer-apps-with-coingecko-data/) · [Open Atrial](https://atrial-6j5s.vercel.app/)
 
-The **judge demo** is available from the home and sign-in screens. It uses sample healthcare records and a local Earn simulation with example rates. It requires no wallet or account. [Open the demo](https://atrial-6j5s.vercel.app/demo) · [Judge guide](judge.md) · [Solana mainnet walkthrough](judge.md#run-atrial-on-solana-mainnet)
+The [judge guide](judge.md) walks through the live app on Solana mainnet, including the CoinGecko price comparison and optional Care Fund Earn.
 
 ## Atrial in action
 
@@ -70,7 +70,7 @@ Registered builders can request complimentary Analyst access by **12 December 20
 
 When enabled, the embedded wallet can lend eligible SOL, USDC and USDT through Jupiter Lend. Opt in for each asset, then use **Earn** or **Add** to enter an amount. When available, enable **Auto Earn approvals** for that asset to review new transfers while Care Fund is open. Each deposit, withdrawal, redemption and external send needs a Privy signature. JUP Earn is unavailable. The app displays recorded savings, available wallet assets and goal-allocated earning positions separately. [Protocol decision, controls and owner checklist](docs/care-fund-earn.md)
 
-Atrial is not a bank and funds are not insured. APY varies, principal can lose value and redemption depends on the protocol and its liquidity. The judge demo shows only simulated activity.
+Atrial is not a bank and funds are not insured. APY varies, principal can lose value and redemption depends on the protocol and its liquidity.
 
 ## Run locally
 
@@ -218,10 +218,10 @@ Use the deployed HTTPS URL, example care records, two email accounts you can ver
 
 | Time | Show |
 | --- | --- |
-| 0:00–0:45 | Open **Try the judge demo**. Show the eye exam, the caregiver who can see the care profile and the $75 left to save. |
-| 0:45–1:45 | In the signed-in app, open a goal linked to a sample appointment. Show a connected Solana wallet’s current CoinGecko quote and switch the coverage chart from 30 to 7 days. |
-| 1:45–2:40 | Return to the judge demo. Opt in to simulated USDC Earn, review and approve an example deposit, then show how the earning balance and recorded savings are displayed. |
-| 2:40–3:00 | Show **Get started** and share the links to the live app and public demo. |
+| 0:00–0:45 | Sign in and show the $100 eye exam: the appointment, its reminder, the caregiver who can see the care profile and the $75 left to save. |
+| 0:45–1:45 | Open a goal linked to a sample appointment. Show a connected Solana wallet’s current CoinGecko quote and switch the coverage chart from 30 to 7 days. |
+| 1:45–2:40 | In Care Fund, opt in to USDC Earn, review and approve a deposit in Privy, then show how the earning balance and recorded savings are displayed. |
+| 2:40–3:00 | Show **Get started** and share the link to the live app. |
 
 Upload the video to YouTube, Loom or X and verify that it opens from a signed-out browser. The track closes on **15 December 2026 at 23:59 UTC**. [Submission instructions](https://superteam.fun/earn/listing/long-tail-consumer-apps-with-coingecko-data/)
 
@@ -233,7 +233,7 @@ The web app is live. I will launch Atrial in the **Solana Mobile dApp Store**, *
 - **Google Play Store.** Run a closed Android test on a wider range of phones and prepare the listing and data disclosures.
 - **Apple App Store.** Use TestFlight to check reminders, invitation links and account management on iPhone before submitting for review.
 
-After the store launches, I’ll introduce Atrial to a broader community of people managing their own care and family caregivers. A short demo will show a scheduled eye exam, who can view the care schedule and the $75 left to save. I’ll share it through caregiver and patient-support groups, community health organisers and the Solana Mobile community. Live walkthroughs will give people a chance to schedule their first visit or medication and tell me where setup needs work. [Launch roadmap](roadmap.md) · [Try the sample eye exam](https://atrial-6j5s.vercel.app/demo)
+After the store launches, I’ll introduce Atrial to a broader community of people managing their own care and family caregivers. A short demo will show a scheduled eye exam, who can view the care schedule and the $75 left to save. I’ll share it through caregiver and patient-support groups, community health organisers and the Solana Mobile community. Live walkthroughs will give people a chance to schedule their first visit or medication and tell me where setup needs work. [Launch roadmap](roadmap.md) · [Open Atrial](https://atrial-6j5s.vercel.app/)
 
 ## Photo credit
 
