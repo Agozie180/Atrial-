@@ -9,7 +9,7 @@ import { createServiceClient, createSupabase } from "@/lib/supabase/server";
 import { defaultPersonalProfileName } from "@/lib/validation";
 import { privyAppId } from "./config";
 import { googleAvatarMetadataKey, privyContact, privyUser, readGoogleProfile, verifyPrivyAccessToken } from "./identity";
-import { primaryEmbeddedSolanaAddress } from "./wallet";
+import { verifiedSolanaAddress } from "./wallet";
 
 type ServiceClient = NonNullable<ReturnType<typeof createServiceClient>>;
 type Supabase = NonNullable<Awaited<ReturnType<typeof createSupabase>>>;
@@ -38,7 +38,7 @@ async function readPrivyUser(appId: string, appSecret: string, userId: string, t
   return result.success && result.data.id === userId && !result.data.is_guest ? result.data : null;
 }
 
-export async function verifiedEmbeddedWallet(supabase: Supabase, userId: string) {
+export async function verifiedActiveWallet(supabase: Supabase, userId: string, address: string) {
   const appId = privyAppId();
   const secret = process.env.PRIVY_APP_SECRET;
   if (!appId || !secret) return null;
@@ -47,10 +47,11 @@ export async function verifiedEmbeddedWallet(supabase: Supabase, userId: string)
   if (!link.data) return null;
   const user = await readPrivyUser(appId, secret, link.data.privy_user_id);
   if (!user) throw new Error("Privy identity unavailable");
-  return primaryEmbeddedSolanaAddress(user.linked_accounts.map((account) => ({
+  return verifiedSolanaAddress(user.linked_accounts.map((account) => ({
     type: account.type, address: account.address, chainType: account.chain_type, connectorType: account.connector_type,
     walletClientType: account.wallet_client_type, walletIndex: account.wallet_index,
-  })));
+    verifiedAt: account.latest_verified_at ?? account.first_verified_at ?? account.verified_at,
+  })), address);
 }
 
 async function findAccount(service: ServiceClient, privyUserId: string) {

@@ -19,7 +19,7 @@ const input = z.discriminatedUnion("op", [
   z.object({ op: z.literal("submit"), id, wire: z.string().min(20).max(1644).regex(/^[A-Za-z0-9+/]+={0,2}$/) }),
   z.object({ op: z.literal("status"), id }),
   z.object({ op: z.literal("cancel"), id }),
-]);
+]).and(z.object({ wallet: z.string().refine(isWalletAddress) }));
 
 const json = (value: object, status = 200) => Response.json(value, { status,
   headers: { "Cache-Control": "private, no-store", ...(status === 429 ? { "Retry-After": "60" } : {}) } });
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
     const limit = await context.supabase.rpc("allow_earn_request", { request_bucket: data.op === "snapshot" || data.op === "status" ? "read" : "write" });
     if (limit.error) return json({ error: "Care Fund is temporarily unavailable." }, 503);
     if (!limit.data) return json({ error: "Please wait before trying again." }, 429);
-    const ctx = await earnContext(context);
+    const ctx = await earnContext(context, data.wallet);
     switch (data.op) {
       case "snapshot": return json(await earnSnapshot(ctx, data.scan ?? false));
       case "preference": await saveEarnPreference(ctx, data.asset, data); return json({ ok: true });

@@ -11,7 +11,7 @@ const config: PrivyClientConfig = {
     walletChainType: "solana-only",
     walletList: ["phantom", "solflare", "detected_solana_wallets", "wallet_connect_qr_solana"],
   },
-  externalWallets: { solana: { connectors: toSolanaWalletConnectors({ shouldAutoConnect: false }) } },
+  externalWallets: { solana: { connectors: toSolanaWalletConnectors({ shouldAutoConnect: true }) } },
   embeddedWallets: { solana: { createOnLogin: "all-users" } },
   plugins: [defaultSolanaRpcsPlugin()],
 };

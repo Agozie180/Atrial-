@@ -677,7 +677,7 @@ test("Receive shows full address, reports clipboard results and checks confirmed
   await page.getByLabel("Target amount (USD)").fill("100");
   await page.getByLabel("Amount saved (USD)").fill("25");
   await page.getByRole("button", { name: "Create goal" }).click();
-  await page.getByRole("button", { name: "Connect Test wallet" }).click();
+  await expect(page.getByRole("button", { name: /Connect .*wallet|Use Atrial wallet/ })).toHaveCount(0);
   await expect(page.getByText("$75.00 left to save", { exact: false })).toBeVisible();
   await expect(page.getByText("$100.00 wallet-only shortfall", { exact: false })).toBeVisible();
   await page.getByText("Supported assets", { exact: true }).click();
@@ -810,7 +810,7 @@ test("a Wallet Standard connection reads live Solana balances and CoinGecko mark
   await page.getByRole("button", { name: "Create goal" }).click();
   await expect(page.getByRole("heading", { name: "Dental visit" })).toBeVisible();
   const response = page.waitForResponse((result) => result.url().endsWith("/api/care-fund/portfolio") && result.request().method() === "POST");
-  await page.getByRole("button", { name: "Connect Public-address test wallet" }).click();
+  await page.getByRole("button", { name: "Refresh balances", exact: true }).click();
   const reply = await response;
   expect(reply.ok()).toBe(true);
   const data = await reply.json() as Portfolio;
@@ -841,8 +841,8 @@ test("a Wallet Standard connection reads live Solana balances and CoinGecko mark
   await page.screenshot({ path: info.outputPath("care-fund-live.png"), fullPage: true, caret: "initial" });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
-  await page.getByRole("button", { name: "Disconnect", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Estimated wallet value" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Connect .*wallet|Use Atrial wallet|Disconnect/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Estimated wallet value" })).toBeVisible();
   await expect(page.getByText("$125.00 saved", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Dental visit" })).toBeVisible();
 });

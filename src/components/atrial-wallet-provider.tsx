@@ -2,8 +2,9 @@
 
 import { createContext, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { usePrivy, useUser } from "@privy-io/react-auth";
-import { useCreateWallet } from "@privy-io/react-auth/solana";
-import { isEmbeddedSolanaWallet, primaryEmbeddedSolanaAddress } from "@/lib/privy/wallet";
+import { useCreateWallet, useWallets } from "@privy-io/react-auth/solana";
+import { activeSolanaAddress, isEmbeddedSolanaWallet, isExternalSolanaWallet } from "@/lib/privy/wallet";
+import { useConnectedSolanaAddresses } from "@/lib/wallet-standard";
 
 type WalletState = {
   linkedId?: string;
@@ -11,6 +12,7 @@ type WalletState = {
   authorized: boolean;
   address: string | null;
   hasWallet: boolean;
+  embedded: boolean;
   setup: "pending" | "complete" | "failed";
   provision: () => Promise<void>;
 };
@@ -21,13 +23,16 @@ export function AtrialWalletProvider({ linkedId, children }: { linkedId?: string
   const { ready, authenticated, user } = usePrivy();
   const { refreshUser } = useUser();
   const { createWallet } = useCreateWallet();
+  const { wallets } = useWallets();
+  const connected = useConnectedSolanaAddresses();
   const [setup, setSetup] = useState<WalletState["setup"]>("pending");
   const attempted = useRef(false);
   const busy = useRef(false);
   const authorized = Boolean(ready && authenticated && linkedId && user?.id === linkedId);
   const accounts = authorized ? user?.linkedAccounts ?? [] : [];
-  const hasWallet = accounts.some(isEmbeddedSolanaWallet);
-  const address = primaryEmbeddedSolanaAddress(accounts);
+  const hasWallet = accounts.some((account) => isEmbeddedSolanaWallet(account) || isExternalSolanaWallet(account));
+  const address = activeSolanaAddress(accounts, [...connected, ...wallets.map((wallet) => wallet.address)]);
+  const embedded = accounts.some((account) => account.type === "wallet" && isEmbeddedSolanaWallet(account) && account.address === address);
 
   async function provision() {
     if (!authorized || hasWallet || busy.current) return;
@@ -37,7 +42,7 @@ export function AtrialWalletProvider({ linkedId, children }: { linkedId?: string
       async function createPrimary() {
         const current = await refreshUser();
         if (!current || current.id !== linkedId) throw new Error("Privy account changed");
-        if (!current.linkedAccounts.some(isEmbeddedSolanaWallet)) await createWallet();
+        if (!current.linkedAccounts.some((account) => isEmbeddedSolanaWallet(account) || isExternalSolanaWallet(account))) await createWallet();
       }
 
       // Recheck after taking the lock in case another tab just created the wallet.
@@ -61,7 +66,7 @@ export function AtrialWalletProvider({ linkedId, children }: { linkedId?: string
     if (authorized && !hasWallet) provisionAfterSignIn();
   }, [authorized, hasWallet]);
 
-  return <WalletContext.Provider value={{ linkedId, ready, authorized, address, hasWallet, setup, provision }}>
+  return <WalletContext.Provider value={{ linkedId, ready, authorized, address, hasWallet, embedded, setup, provision }}>
     {children}
   </WalletContext.Provider>;
 }

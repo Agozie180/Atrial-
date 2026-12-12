@@ -1,7 +1,7 @@
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { describe, expect, it, vi } from "vitest";
 import { googleAvatarUrl, privyContact, readGoogleProfile, verifyPrivyAccessToken } from "../../src/lib/privy/identity";
-import { primaryEmbeddedSolanaAddress } from "../../src/lib/privy/wallet";
+import { activeSolanaAddress, primaryEmbeddedSolanaAddress, verifiedSolanaAddress } from "../../src/lib/privy/wallet";
 
 describe("Privy account identity", () => {
   it("accepts verified login methods and prefers an email that was verified directly", () => {
@@ -99,5 +99,39 @@ describe("Privy account identity", () => {
     await expect(verifyPrivyAccessToken(token, appId, createLocalJWKSet({
       keys: [await exportJWK(wrongKey.publicKey)],
     }))).resolves.toBeNull();
+  });
+});
+
+describe("active Solana wallet", () => {
+  const embedded = { type: "wallet", chainType: "solana", connectorType: "embedded", walletClientType: "privy",
+    address: "So11111111111111111111111111111111111111112" };
+  const external = { type: "wallet", chainType: "solana", connectorType: "injected", walletClientType: "phantom",
+    address: "Vote111111111111111111111111111111111111111", verifiedAt: 100 };
+  const second = { ...external, address: "11111111111111111111111111111111" };
+
+  it("uses the connected external wallet even when Privy also created an empty embedded wallet", () => {
+    expect(activeSolanaAddress([embedded, external], [embedded.address, external.address])).toBe(external.address);
+    expect(activeSolanaAddress([embedded, external], [])).toBe(external.address);
+  });
+
+  it("uses the embedded wallet for an account without an external wallet", () => {
+    expect(activeSolanaAddress([embedded], [])).toBe(embedded.address);
+    expect(activeSolanaAddress([embedded], [external.address])).toBe(embedded.address);
+    expect(activeSolanaAddress([], [external.address])).toBeNull();
+  });
+
+  it("follows the single connected linked account and rejects ambiguous connections", () => {
+    expect(activeSolanaAddress([embedded, external, second], [second.address])).toBe(second.address);
+    expect(activeSolanaAddress([embedded, external, second], [external.address, second.address])).toBeNull();
+    expect(activeSolanaAddress([embedded, external, second], [])).toBeNull();
+  });
+
+  it("authorizes only a verified linked external address or the primary embedded address", () => {
+    expect(verifiedSolanaAddress([embedded, external], external.address)).toBe(external.address);
+    expect(verifiedSolanaAddress([embedded, external], embedded.address)).toBe(embedded.address);
+    expect(verifiedSolanaAddress([embedded, external], second.address)).toBeNull();
+    expect(verifiedSolanaAddress([{ ...external, verifiedAt: null }], external.address)).toBeNull();
+    expect(verifiedSolanaAddress([{ ...external, chainType: "ethereum" }], external.address)).toBeNull();
+    expect(verifiedSolanaAddress([embedded, external], "invalid")).toBeNull();
   });
 });

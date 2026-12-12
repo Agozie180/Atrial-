@@ -3,11 +3,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EarnTransaction } from "../../src/lib/database.types";
 import { assetInfo, earnResubmitDelayMs, receiptMints } from "../../src/lib/earn";
 import * as earnChain from "../../src/lib/earn-chain";
-import { earnSnapshot, earnStatus, submitEarn } from "../../src/lib/earn-server";
+import { earnContext, earnSnapshot, earnStatus, submitEarn } from "../../src/lib/earn-server";
+
+import { verifiedActiveWallet } from "../../src/lib/privy/server";
+import { createServiceClient } from "../../src/lib/supabase/server";
 
 vi.mock("server-only", () => ({}));
 vi.mock("../../src/lib/care-fund-server", () => ({ spotQuotes: async () => new Map() }));
-vi.mock("../../src/lib/privy/server", () => ({ verifiedEmbeddedWallet: vi.fn() }));
+vi.mock("../../src/lib/privy/server", () => ({ verifiedActiveWallet: vi.fn() }));
 vi.mock("../../src/lib/supabase/server", () => ({ createServiceClient: vi.fn() }));
 
 it.each([
@@ -171,4 +174,39 @@ it("reserves the network fee, minimum balance and missing token-account rent in 
   expect(limits).toEqual({ send: 99_104_120n, deposit: 95_025_560n });
   const quote = await earnChain.prepareOnChain(rpc, owner, { asset: "SOL", action: "send", destination: receiver.toBase58(), amount: limits.send });
   expect(quote).toMatchObject({ expected_assets: "99104120", min_sol_lamports: "100000000" });
+});
+
+describe("Earn active wallet context", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("reads balances for the requested verified wallet instead of the empty embedded wallet", async () => {
+    const address = Keypair.generate().publicKey.toBase58();
+    const session = { supabase: {}, user: { id: "fixture-user" } } as Parameters<typeof earnContext>[0];
+    const query = Object.assign(Promise.resolve({ data: [], error: null }), {
+      select() { return this; }, eq() { return this; }, order() { return this; }, limit() { return this; },
+      maybeSingle: async () => ({ data: null, error: null }),
+    });
+    vi.mocked(createServiceClient).mockReturnValue({ from: () => query } as unknown as ReturnType<typeof createServiceClient>);
+    vi.mocked(verifiedActiveWallet).mockResolvedValue(address);
+    const getBalance = vi.fn().mockResolvedValue(1_000_000_000);
+    vi.spyOn(earnChain, "mainnetRpc").mockResolvedValue({ getBalance,
+      getTokenAccountsByOwner: async () => ({ value: [] }),
+    } as unknown as Connection);
+    vi.spyOn(earnChain, "lendPool").mockRejectedValue(new Error("unavailable"));
+    const ctx = await earnContext(session, address);
+    expect(verifiedActiveWallet).toHaveBeenCalledWith(session.supabase, "fixture-user", address);
+    const snapshot = await earnSnapshot(ctx, false);
+    expect(getBalance).toHaveBeenCalledWith(ctx.owner, "confirmed");
+    expect(ctx.owner.toBase58()).toBe(address);
+    expect(snapshot.positions.find(({ asset }) => asset === "SOL")?.walletAmount).toBe("1000000000");
+  });
+
+  it("rejects an unlinked address before accessing the chain", async () => {
+    vi.mocked(createServiceClient).mockReturnValue({} as ReturnType<typeof createServiceClient>);
+    vi.mocked(verifiedActiveWallet).mockResolvedValue(null);
+    const rpc = vi.spyOn(earnChain, "mainnetRpc");
+    const session = { supabase: {}, user: { id: "fixture-user" } } as Parameters<typeof earnContext>[0];
+    await expect(earnContext(session, Keypair.generate().publicKey.toBase58())).rejects.toMatchObject({ status: 412 });
+    expect(rpc).not.toHaveBeenCalled();
+  });
 });

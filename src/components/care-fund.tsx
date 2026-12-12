@@ -2,22 +2,17 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { Wallet, WalletAccount } from "@wallet-standard/base";
-import { StandardConnect, StandardDisconnect, StandardEvents, type StandardConnectFeature,
-  type StandardDisconnectFeature, type StandardEventsFeature } from "@wallet-standard/features";
 import { ArrowDownUp, ArrowRight, ExternalLink, Landmark, LoaderCircle, RefreshCw, Target, TrendingUp, Wallet as WalletIcon } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { GoalWithCare } from "@/lib/database.types";
-import type { EarnSnapshot } from "@/lib/earn";
-import { assets, estimatedMoney, expirePortfolioQuotes, goalCoverage, historicalGoalCoverage, historyWindow, mainnetChain, maxHistoryDays, money, nextQuoteExpiry, percent, unitPrice,
+import type { EarnSnapshot, EarnTransport } from "@/lib/earn";
+import { assets, estimatedMoney, expirePortfolioQuotes, goalCoverage, historicalGoalCoverage, historyWindow, maxHistoryDays, money, nextQuoteExpiry, percent, unitPrice,
   type Duration, type Holding, type Portfolio } from "@/lib/portfolio";
 import { formatDay, formatWhen } from "@/lib/schedule";
-import type { WalletBrowseLink } from "@/lib/wallet-links";
-import { solanaAccounts, useStandardWallets } from "@/lib/wallet-standard";
+import { useConnectedSolanaAddresses } from "@/lib/wallet-standard";
 import { EmptyState, IconTile } from "./ui";
 import { ReceiveWallet } from "./receive-wallet";
 
-type Connection = { wallet: Wallet; accounts: readonly WalletAccount[] };
 type Result = { key: string; portfolio?: Portfolio; error?: string };
 const compactUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact" });
 const scientificUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "scientific", maximumSignificantDigits: 2 });
@@ -181,28 +176,20 @@ function Goals({ goals, portfolio, days, connected, pending, earn }: {
   </section>;
 }
 
-export function CareFund({ goals, browseLinks, embeddedAddress, earn }: {
+export function CareFund({ goals, address: activeAddress, earn, transport, onRefresh }: {
   goals: GoalWithCare[];
-  browseLinks: WalletBrowseLink[];
-  embeddedAddress?: string | null;
+  address?: string | null;
   earn?: EarnSnapshot | null;
+  transport?: EarnTransport;
+  onRefresh?: () => void;
 }) {
-  const registry = useStandardWallets();
-  const wallets = registry.filter((wallet) => wallet.chains.includes(mainnetChain) && wallet.features[StandardConnect]);
-  const [connection, setConnection] = useState<Connection | null>(null);
-  const [selectedAddress, setSelectedAddress] = useState("");
-  const [selectedEmbedded, setSelectedEmbedded] = useState<string | null>(null);
-  const [walletMessage, setWalletMessage] = useState("");
-  const [busyWallet, setBusyWallet] = useState<string | null>(null);
+  const connected = useConnectedSolanaAddresses();
+  // Legacy sessions may display an already connected wallet, without opening a second chooser.
+  const address = activeAddress === undefined ? (connected.length === 1 ? connected[0] : null) : activeAddress;
   const [days, setDays] = useState<Duration>(30);
   const [version, setVersion] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
-  const wallet = connection?.wallet;
-  const accounts = wallet && registry.includes(wallet) ? connection.accounts : [];
-  const account = accounts.find(({ address }) => address === selectedAddress) ?? accounts[0];
-  const usesEmbedded = Boolean(embeddedAddress && selectedEmbedded === embeddedAddress);
-  const address = usesEmbedded ? embeddedAddress : account?.address;
-  const walletAmounts = usesEmbedded ? earn?.positions.map(({ walletAmount, wrappedSol }) => walletAmount + "/" + (wrappedSol ?? "")).join(",") : "";
+  const walletAmounts = earn?.positions.map(({ walletAmount, wrappedSol }) => walletAmount + "/" + (wrappedSol ?? "")).join(",");
   const requestKey = address ? [address, version].join(":") : "";
   const activeResult = result?.key === requestKey ? result : null;
   const portfolio = activeResult?.portfolio;
@@ -236,19 +223,6 @@ export function CareFund({ goals, browseLinks, embeddedAddress, earn }: {
   }, [portfolio]);
 
   useEffect(() => {
-    if (!wallet) return;
-    const events = wallet.features[StandardEvents] as StandardEventsFeature[typeof StandardEvents] | undefined;
-    return events?.on("change", ({ accounts }) => {
-      if (!accounts) return;
-      const updated = solanaAccounts(accounts);
-      setConnection((current) => {
-        if (current?.wallet !== wallet) return current;
-        return updated.length ? { wallet, accounts: updated } : null;
-      });
-    });
-  }, [wallet]);
-
-  useEffect(() => {
     if (!address) return;
     const controller = new AbortController();
     async function load() {
@@ -273,89 +247,21 @@ export function CareFund({ goals, browseLinks, embeddedAddress, earn }: {
     // Earn balance changes refresh the selected wallet while its last portfolio stays visible.
   }, [address, requestKey, walletAmounts]);
 
-  async function connect(next: Wallet) {
-    setWalletMessage("");
-    setBusyWallet(next.name);
-    try {
-      const feature = next.features[StandardConnect] as StandardConnectFeature[typeof StandardConnect];
-      const response = await feature.connect();
-      const accounts = solanaAccounts(response.accounts);
-      if (!accounts.length) {
-        setWalletMessage("Select a Solana mainnet account in your wallet.");
-        return;
-      }
-      setConnection({ wallet: next, accounts });
-      setSelectedEmbedded(null);
-      setSelectedAddress(accounts[0].address);
-      setVersion((value) => value + 1);
-    } catch {
-      setWalletMessage("The wallet connection was declined or is unavailable. Unlock your wallet and try again.");
-    } finally {
-      setBusyWallet(null);
-    }
-  }
-
-  async function disconnect() {
-    setConnection(null);
-    setSelectedAddress("");
-    setSelectedEmbedded(null);
-    setResult(null);
-    if (!wallet) return;
-    setBusyWallet(wallet.name);
-    const feature = wallet.features[StandardDisconnect] as StandardDisconnectFeature[typeof StandardDisconnect] | undefined;
-    try {
-      await feature?.disconnect();
-      setWalletMessage("");
-    } catch {
-      setWalletMessage("The wallet session has been cleared in Atrial. You can also review connected apps in your wallet.");
-    } finally {
-      setBusyWallet(null);
-    }
-  }
-
   return <div className="fund-grid">
     <Goals goals={goals} portfolio={portfolio} days={days} pending={pending} connected={Boolean(address)} earn={earn} />
     <div className="section-stack">
       <section className="panel wallet-panel">
         <div className="panel-heading">
-          <div className="card-top"><IconTile icon={WalletIcon} /><div><h2>Solana wallet comparison</h2>
-            <p>Connect a wallet to see how much its supported assets could cover. The connection is optional and read-only.</p></div></div>
+          <div className="card-top"><IconTile icon={WalletIcon} /><div><h2>Your Solana wallet</h2>
+            <p>Your active wallet’s supported assets and coverage for care costs.</p></div></div>
         </div>
         {address ? <div className="wallet-identity">
-          <strong>{usesEmbedded ? "Atrial wallet" : wallet?.name}</strong><samp title={address}>{shortAddress(address)}</samp>
-          {!usesEmbedded && account && accounts.length > 1 && <label className="field"><span className="sr-only">Wallet account</span>
-            <select value={account.address} onChange={(event) => { setSelectedAddress(event.currentTarget.value); setVersion((value) => value + 1); }}>
-              {accounts.map((item) => <option key={item.address} value={item.address}>{item.label ?? shortAddress(item.address)}</option>)}
-            </select></label>}
+          <samp title={address}>{shortAddress(address)}</samp>
           <button type="button" className="button secondary small-button" disabled={pending}
-            onClick={() => setVersion((value) => value + 1)}><RefreshCw size={15} /> Refresh balances</button>
-          <button type="button" className="button secondary small-button" onClick={disconnect}>Disconnect</button>
-          <ReceiveWallet key={address} address={address} trackIncoming={usesEmbedded} onRefresh={usesEmbedded ? () => setVersion((value) => value + 1) : undefined} />
-        </div> : <>
-          {(embeddedAddress || wallets.length > 0) && <div className="wallet-controls">
-          {embeddedAddress && <button className="button secondary wallet-option" type="button" disabled={busyWallet !== null}
-            onClick={() => { setSelectedEmbedded(embeddedAddress); setWalletMessage(""); setVersion((value) => value + 1); }}>
-            <WalletIcon size={17} /> Use Atrial wallet
-          </button>}
-          {embeddedAddress && <ReceiveWallet key={embeddedAddress} address={embeddedAddress} trackIncoming />}
-          {wallets.map((option, index) => <button key={option.name + index} type="button" className="button secondary wallet-option"
-            onClick={() => connect(option)} disabled={busyWallet !== null}>
-            {busyWallet === option.name ? <LoaderCircle className="spin" size={17} /> : <WalletIcon size={17} />} Connect {option.name}
-          </button>)}
-          </div>}
-          {embeddedAddress === null && <p className="small muted"><Link className="text-link" href="/settings">Sign in to your Atrial wallet in Settings</Link></p>}
-          {browseLinks.length > 0 && <div className="wallet-controls wallet-mobile-links">
-            {browseLinks.map(({ name, href }) => <a key={name} className="button secondary small-button" href={href} target="_blank" rel="noreferrer">
-              Open in {name} <ExternalLink size={14} />
-            </a>)}
-          </div>}
-          {!wallets.length && <>
-          <p className="small muted">Connect from a wallet-enabled browser. Get <a className="text-link" href="https://phantom.com/download"
-            target="_blank" rel="noreferrer">Phantom<ExternalLink size={12} /></a> or <a className="text-link" href="https://www.solflare.com/download/"
-            target="_blank" rel="noreferrer">Solflare<ExternalLink size={12} /></a>.</p>
-          </>}
-        </>}
-        {walletMessage && <p role="status" className="form-message error-message">{walletMessage}</p>}
+            onClick={() => { setVersion((value) => value + 1); onRefresh?.(); }}><RefreshCw size={15} /> Refresh balances</button>
+          <ReceiveWallet key={address} address={address} transport={transport} trackIncoming={Boolean(transport)}
+            onRefresh={() => { setVersion((value) => value + 1); onRefresh?.(); }} />
+        </div> : <p className="small muted">No active Solana wallet. <Link className="text-link" href="/settings">Check your wallet in Settings</Link>.</p>}
         {activeResult?.error && <p role="alert" className="form-message error-message">{activeResult.error}</p>}
       </section>
       {address && <section className="panel">

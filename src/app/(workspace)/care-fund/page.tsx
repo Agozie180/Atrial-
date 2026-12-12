@@ -12,7 +12,6 @@ import { privyAppId } from "@/lib/privy/config";
 import { formatWhen, localFields } from "@/lib/schedule";
 import { linkedPrivyAccount, workspace } from "@/lib/session";
 import { goalSourceSchema, id } from "@/lib/validation";
-import { walletBrowseLinks } from "@/lib/wallet-links";
 
 export const metadata: Metadata = { title: "Care Fund" };
 const goalColumns = "id,name,target_usd,saved_usd,target_date,appointment:appointments(purpose,scheduled_at,time_zone),test:medical_tests(name,scheduled_at,time_zone)";
@@ -48,7 +47,7 @@ export default async function CareFundPage({ searchParams }: QueryPage) {
   const careName = linkedCare ? ("purpose" in linkedCare ? linkedCare.purpose : linkedCare.name) : undefined;
   const dueDate = care?.data && localFields(care.data.time_zone, care.data.scheduled_at).date;
   const editorTitle = goal ? "Edit savings goal" : plan ? "Plan care expense" : "New savings goal";
-  const fund = { goals: goals.data.slice(0, pageSize), browseLinks: walletBrowseLinks(process.env.NEXT_PUBLIC_SITE_URL) };
+  const fund = { goals: goals.data.slice(0, pageSize) };
   return <>
     <PageHeading title="Care Fund" description="Plan upcoming healthcare costs and track what you’ve saved."
       action={<Link href="/care-fund?new=1" className="button primary"><Plus size={18} /> New savings goal</Link>} />

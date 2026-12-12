@@ -9,14 +9,14 @@ import { estimatedMoney } from "@/lib/portfolio";
 
 export type { EarnTransport } from "@/lib/earn";
 
-export const requestEarn: EarnTransport = async (body, signal) => {
+export async function requestEarn(body: EarnCommand & { wallet: string }, signal?: AbortSignal) {
   const response = await fetch("/api/care-fund/earn", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body), cache: "no-store", signal });
   const data = await response.json().catch(() => null);
   if (!response.ok || !data) throw new EarnResponseError(data?.error ?? "Care Fund is temporarily unavailable. Try again.",
     response.ok ? 502 : response.status);
   return data;
-};
+}
 
 const actionLabels: Record<EarnAction, string> = { deposit: "Earn deposit", withdraw: "Partial withdrawal", redeem: "Redeem all", send: "External withdrawal" };
 const statusLabels = { prepared: "Ready for approval", pending: "Pending Solana finality", confirmed: "Confirmed", failed: "Failed on Solana",
@@ -27,11 +27,12 @@ const explorer = (sig: string) => "https://explorer.solana.com/tx/" + sig;
 type GoalOption = Pick<GoalWithCare, "id" | "name">;
 type Draft = { position: EarnPosition; action: EarnAction };
 
-export function EarnPanel({ goals, sign, signingReady = true, transport = requestEarn, onSnapshot }: {
+export function EarnPanel({ goals, sign, signingReady = true, transport, onSnapshot, refreshVersion = 0 }: {
   goals: GoalOption[];
   sign: (wire: string) => Promise<string>;
   signingReady?: boolean;
-  transport?: EarnTransport;
+  transport: EarnTransport;
+  refreshVersion?: number;
   onSnapshot?: (snapshot: EarnSnapshot) => void;
 }) {
   const [snapshot, setSnapshot] = useState<EarnSnapshot | null>(null);
@@ -93,7 +94,7 @@ export function EarnPanel({ goals, sign, signingReady = true, transport = reques
     refresh();
     const timer = window.setInterval(refresh, 60_000);
     return () => { controller.abort(); window.clearInterval(timer); };
-  }, [load]);
+  }, [load, refreshVersion]);
 
   const id = review?.id;
   const status = review?.status;
@@ -251,9 +252,9 @@ export function EarnPanel({ goals, sign, signingReady = true, transport = reques
         <div className="wallet-controls">{[25, 50, 100].map((percent) => <button type="button" className="button secondary small-button" key={percent}
           disabled={draftBalance === "0"}
           onClick={() => setAmount(displayAmount((BigInt(draftBalance) * BigInt(percent) / 100n).toString(), draft.position.asset))}>{percent}%</button>)}</div>
-      </> : <p className="small muted">Redeem all available receipt shares to your Atrial wallet.</p>}
+      </> : <p className="small muted">Redeem all available receipt shares to your active wallet.</p>}
       {draft.action === "deposit" && draft.position.asset !== "SOL" &&
-        <p className="small muted">Your Atrial wallet needs native SOL for the network fee and any token-account rent.</p>}
+        <p className="small muted">Your active wallet needs native SOL for the network fee and any token-account rent.</p>}
       {draft.action === "send" && <>
         <p className="small muted">Solana mainnet only. Check that the recipient supports the asset. Confirmed transfers are irreversible.</p>
         {draft.position.asset === "SOL" && !wrapped && <p className="small muted">Percentage shortcuts reserve native SOL for the network fee and minimum balance.</p>}
@@ -284,7 +285,7 @@ export function EarnPanel({ goals, sign, signingReady = true, transport = reques
       {issue}
       {review.status === "prepared" && !checkingSubmission && <div className="wallet-controls">
         <button type="button" className="button primary small-button" disabled={busy || !signingReady} onClick={() => approve(review)}>
-          {busy ? "Waiting for approval…" : !signingReady ? "Connecting wallet…" : "Approve in Privy"}
+          {busy ? "Waiting for approval…" : !signingReady ? "Connecting wallet…" : "Approve in wallet"}
         </button>
         <button type="button" className="button secondary small-button" disabled={busy} onClick={() => run(async () => showReview(await transport({ op: "cancel", id: review.id }) as EarnReview))}>Cancel approval</button>
       </div>}
@@ -301,7 +302,7 @@ export function EarnPanel({ goals, sign, signingReady = true, transport = reques
 
   return <section className="panel section-stack earn-panel" aria-label="Care Fund Earn">
     <div className="panel-heading earn-heading"><div><h2>Care Fund Earn</h2>
-      <p>Lend from your Atrial wallet. Earnings begin after you approve a deposit and it confirms on Solana.</p></div>
+      <p>Lend from your active wallet. Earnings begin after you approve a deposit and it confirms on Solana.</p></div>
       <button type="button" className="button secondary small-button" disabled={busy} onClick={() => run(async () => {
         setRefreshError("");
         if (review) await checkStatus(review);
@@ -309,7 +310,7 @@ export function EarnPanel({ goals, sign, signingReady = true, transport = reques
       })}><RefreshCw size={15} /> Refresh Earn</button></div>
     <details className="card-notes"><summary>Risks and wallet control</summary>
       <p className="small muted">Atrial is not a bank. Funds are not insured. APY changes and may fall to zero. Jupiter Lend can lose principal through smart-contract, liquidity, oracle, governance or asset failures. Stablecoins can lose their peg. SOL can decline in price. Protocol liquidity can delay withdrawals. Only risk funds you can afford to lose.</p>
-      <p className="small muted">Privy provides the embedded wallet. You approve each transaction. Access depends on your Privy sign-in or a wallet recovery method you set up. Verify recovery before funding the wallet.</p>
+      <p className="small muted">You approve each transaction in your active wallet. Keep access to that wallet and its recovery method.</p>
     </details>
     {!draft && !review && issue}
     {refreshError && <p role="status" className="small muted">{refreshError}</p>}

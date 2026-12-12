@@ -5,12 +5,11 @@ import { useRef, useState } from "react";
 import { ArrowDownToLine, Copy, RefreshCw } from "lucide-react";
 import QRCode from "qrcode";
 import type { Holding } from "@/lib/portfolio";
-import { displayAmount, rawAmount, type EarnSnapshot } from "@/lib/earn";
-import { requestEarn } from "./earn-panel";
+import { displayAmount, rawAmount, type EarnSnapshot, type EarnTransport } from "@/lib/earn";
 
 type Balance = Pick<Holding, "asset" | "amount">;
 
-export function ReceiveWallet({ address, onRefresh, trackIncoming = false }: { address: string; onRefresh?: () => void; trackIncoming?: boolean }) {
+export function ReceiveWallet({ address, onRefresh, trackIncoming = false, transport }: { address: string; onRefresh?: () => void; trackIncoming?: boolean; transport?: EarnTransport }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const previous = useRef<Balance[]>(null);
   const [qr, setQr] = useState("");
@@ -23,7 +22,7 @@ export function ReceiveWallet({ address, onRefresh, trackIncoming = false }: { a
   async function refresh() {
     setBusy(true);
     setStatus("");
-    if (trackIncoming) void requestEarn({ op: "snapshot", scan: true }).then((value) => {
+    if (trackIncoming && transport) void transport({ op: "snapshot", scan: true }).then((value) => {
       setIncoming((value as EarnSnapshot).deposits);
     }).catch(() => undefined);
     try {

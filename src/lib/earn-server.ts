@@ -7,7 +7,7 @@ import { assetInfo, earnAssets, earningsFor, earnFlags, earnResubmitDelayMs, rec
 import { actualMovement, associated, EarnRequestError, launchCap, lendPool, mainnetRpc, prepareOnChain, solSpendLimits,
   tokenDelta, validSignedTransaction, walletView } from "./earn-chain";
 import { decimalAmount, freshPrice } from "./portfolio";
-import { verifiedEmbeddedWallet } from "./privy/server";
+import { verifiedActiveWallet } from "./privy/server";
 import type { requireSession } from "./session";
 import { createServiceClient } from "./supabase/server";
 
@@ -16,11 +16,11 @@ type Context = { service: Service; rpc: Connection; userId: string; wallet: stri
 export type PrepareRequest = { id: string; asset: EarnAsset; action: EarnAction; amount?: bigint; destination?: string;
   wrappedSol?: boolean; depositSignature?: string };
 
-export async function earnContext(session: Awaited<ReturnType<typeof requireSession>>): Promise<Context> {
+export async function earnContext(session: Awaited<ReturnType<typeof requireSession>>, address: string): Promise<Context> {
   const service = createServiceClient();
   if (!service) throw new EarnRequestError("Care Fund transactions are temporarily unavailable.", 503);
-  const wallet = await verifiedEmbeddedWallet(session.supabase, session.user.id);
-  if (!wallet) throw new EarnRequestError("Connect your Atrial embedded wallet in Settings first.", 412);
+  const wallet = await verifiedActiveWallet(session.supabase, session.user.id, address);
+  if (!wallet) throw new EarnRequestError("The active wallet is not linked to your Atrial account. Reconnect it in Settings.", 412);
   return { service, rpc: await mainnetRpc(), userId: session.user.id, wallet, owner: new PublicKey(wallet) };
 }
 
