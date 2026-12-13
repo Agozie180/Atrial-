@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, ExternalLink, RefreshCw } from "lucide-react";
 import type { EarnAction, EarnAsset, GoalWithCare } from "@/lib/database.types";
@@ -48,6 +49,8 @@ export function EarnPanel({ goals, sign, signingReady = true, transport, onSnaps
   const [refreshError, setRefreshError] = useState("");
   const [busy, setBusy] = useState(false);
   const [savingAuto, setSavingAuto] = useState<{ asset: EarnAsset; enabled: boolean } | null>(null);
+  const [savingGoal, setSavingGoal] = useState<{ asset: EarnAsset; goalId: string | null } | null>(null);
+  const [goalError, setGoalError] = useState<{ asset: EarnAsset; message: string } | null>(null);
   const working = useRef(false);
   const revision = useRef(0);
   const snapshotClock = useRef<{ asOf: number; receivedAt: number } | null>(null);
@@ -84,6 +87,8 @@ export function EarnPanel({ goals, sign, signingReady = true, transport, onSnaps
     }
   }, [onSnapshot, showReview, transport]);
 
+  // Creating the first goal or deleting a goal can change allocations in the database.
+  const goalIds = goals.map((goal) => goal.id).join(",");
   useEffect(() => {
     const controller = new AbortController();
     const refresh = () => { if (!working.current && !document.hidden) void load(controller.signal).catch((error: unknown) => {
@@ -94,7 +99,7 @@ export function EarnPanel({ goals, sign, signingReady = true, transport, onSnaps
     refresh();
     const timer = window.setInterval(refresh, 60_000);
     return () => { controller.abort(); window.clearInterval(timer); };
-  }, [load, refreshVersion]);
+  }, [goalIds, load, refreshVersion]);
 
   const id = review?.id;
   const status = review?.status;
@@ -221,19 +226,29 @@ export function EarnPanel({ goals, sign, signingReady = true, transport, onSnaps
 
   function setPreference(asset: EarnAsset, option: { auto?: boolean; goalId?: string | null } = {}) {
     return run(async () => {
-      const { auto } = option;
+      const { auto, goalId } = option;
       if (auto !== undefined) setSavingAuto({ asset, enabled: auto });
+      if (goalId !== undefined) {
+        setSavingGoal({ asset, goalId });
+        setGoalError(null);
+      }
       try {
         await transport({ op: "preference", asset, ...option });
         setSnapshot((current) => current && {
           ...current,
           positions: current.positions.map((position) => position.asset === asset ? { ...position, optedIn: true,
             ...(auto !== undefined && { auto, suggestion: auto ? position.suggestion : null }),
-            ...(option.goalId !== undefined && { goalId: option.goalId }),
+            ...(goalId !== undefined && { goalId }),
           } : position),
         });
         void load(undefined, false).catch(() => undefined);
-      } finally { setSavingAuto(null); }
+      } catch (failure) {
+        if (goalId === undefined) throw failure;
+        setGoalError({ asset, message: failure instanceof EarnResponseError ? failure.message : "Could not save the goal allocation. Try again." });
+      } finally {
+        setSavingAuto(null);
+        setSavingGoal(null);
+      }
     });
   }
 
@@ -319,6 +334,8 @@ export function EarnPanel({ goals, sign, signingReady = true, transport, onSnaps
     {snapshot && <div className="earn-grid">{snapshot.positions.map((position) => {
       const { asset } = position;
       const pendingAuto = savingAuto?.asset === asset ? savingAuto : null;
+      const pendingGoal = savingGoal?.asset === asset ? savingGoal : null;
+      const selectedGoal = pendingGoal ? pendingGoal.goalId : position.goalId;
       const rate = recentApy(position.rate, checkedAt);
       const spendable = BigInt(position.walletAmount) + BigInt(position.wrappedSol ?? "0") > 0n;
       const canDeposit = !!rate && position.depositLimit !== null && position.depositLimit !== "0";
@@ -344,11 +361,15 @@ export function EarnPanel({ goals, sign, signingReady = true, transport, onSnaps
         {rate && <p className="small muted">{rate.includesRewards ? "Includes pool rewards." : "Lending yield."}{" "}Checked {timeFormat.format(new Date(rate.checkedAt))} UTC using Jupiter Lend on Solana.</p>}
         {asset === "SOL" && <p className="small muted">Yield is measured in SOL. The USD estimate varies with SOL’s price. Redemptions return wrapped SOL to this wallet.</p>}
         {asset !== "JUP" && position.optedIn && <>
-          <label className="field small"><span>Allocate this position to a goal</span><select aria-label={"Allocate " + asset + " to a goal"} value={position.goalId ?? ""} disabled={busy}
-            onChange={(event) => setPreference(asset, { goalId: event.target.value || null })}>
-            <option value="">Unallocated</option>{goals.map((goal) => <option value={goal.id} key={goal.id}>{goal.name}</option>)}
-            {position.goalId && !goals.some((goal) => goal.id === position.goalId) && <option value={position.goalId}>Goal on another page</option>}
-          </select></label>
+          {goals.length > 0 || position.goalId ? <label className="field small"><span>Allocate this position to a goal</span>
+            <select aria-label={"Allocate " + asset + " to a goal"} value={selectedGoal ?? ""} disabled={busy}
+              onChange={(event) => setPreference(asset, { goalId: event.target.value || null })}>
+              <option value="">Unallocated</option>{goals.map((goal) => <option value={goal.id} key={goal.id}>{goal.name}</option>)}
+              {selectedGoal && !goals.some((goal) => goal.id === selectedGoal) && <option value={selectedGoal}>Goal on another page</option>}
+            </select>
+          </label> : <Link className="text-link small" href="/care-fund?new=1">Create a savings goal <ArrowRight size={15} /></Link>}
+          {pendingGoal && <p className="small muted" role="status">Saving goal allocation...</p>}
+          {goalError?.asset === asset && <p className="form-message error-message" role="alert">{goalError.message}</p>}
           {(snapshot.flags.auto || position.auto) && <div className="earn-auto">
             <label className="earn-toggle"><input type="checkbox" checked={pendingAuto?.enabled ?? position.auto} disabled={busy || (!position.auto && !snapshot.flags.deposits)}
               aria-label={`${asset} Auto Earn approvals`} onChange={(event) => setPreference(asset, { auto: event.target.checked })} />
