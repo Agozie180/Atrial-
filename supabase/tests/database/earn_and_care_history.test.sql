@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(23);
+select plan(28);
 
 insert into auth.users (id, email, email_confirmed_at) values
   ('eeee0000-0000-4000-8000-000000000001', 'earn-owner@example.test', now()),
@@ -56,6 +56,29 @@ insert into public.savings_goals (id, user_id, name, target_usd) values
 select throws_ok($$ insert into public.earn_preferences (user_id, wallet, asset, goal_id) values
   ('eeee0000-0000-4000-8000-000000000002', '11111111111111111111111111111111', 'USDC', 'eeee4000-0000-4000-8000-000000000001') $$,
   '23503', null, 'database allocation rejects a different account’s goal');
+insert into public.earn_preferences (user_id, wallet, asset) values
+  ('eeee0000-0000-4000-8000-000000000001', '11111111111111111111111111111111', 'USDC'),
+  ('eeee0000-0000-4000-8000-000000000002', '11111111111111111111111111111111', 'SOL');
+select is((select goal_id from public.earn_preferences where user_id = 'eeee0000-0000-4000-8000-000000000001' and asset = 'USDC'),
+  'eeee4000-0000-4000-8000-000000000001'::uuid, 'opt-in selects the only goal');
+select is((select goal_id from public.earn_preferences where user_id = 'eeee0000-0000-4000-8000-000000000002' and asset = 'SOL'),
+  null::uuid, 'no goal is inferred from another account');
+insert into public.savings_goals (id, user_id, name, target_usd) values
+  ('eeee4000-0000-4000-8000-000000000002', 'eeee0000-0000-4000-8000-000000000002', 'First goal', 40);
+select is((select goal_id from public.earn_preferences where user_id = 'eeee0000-0000-4000-8000-000000000002' and asset = 'SOL'),
+  'eeee4000-0000-4000-8000-000000000002'::uuid, 'creating the first goal assigns an existing position');
+update public.earn_preferences set goal_id = null where user_id = 'eeee0000-0000-4000-8000-000000000001' and asset = 'USDC';
+insert into public.earn_preferences (user_id, wallet, asset, auto_since_slot) values
+  ('eeee0000-0000-4000-8000-000000000001', '11111111111111111111111111111111', 'USDC', 50)
+  on conflict (user_id, wallet, asset) do update set auto_since_slot = excluded.auto_since_slot;
+select is((select goal_id from public.earn_preferences where user_id = 'eeee0000-0000-4000-8000-000000000001' and asset = 'USDC'),
+  null::uuid, 'changing Auto Earn preserves an explicit unallocation');
+insert into public.savings_goals (user_id, name, target_usd) values ('eeee0000-0000-4000-8000-000000000001', 'Second goal', 20);
+insert into public.earn_preferences (user_id, wallet, asset) values
+  ('eeee0000-0000-4000-8000-000000000001', '11111111111111111111111111111111', 'USDT');
+select is((select goal_id from public.earn_preferences where user_id = 'eeee0000-0000-4000-8000-000000000001' and asset = 'USDT'),
+  null::uuid, 'opt-in does not guess between multiple goals');
+
 insert into public.earn_transactions (id, user_id, wallet, asset, action, protocol, amount, expected_assets, expected_shares,
   destination, unsigned_transaction, last_valid_height, min_sol_lamports, fee_lamports)
 values ('eeee5000-0000-4000-8000-000000000001', 'eeee0000-0000-4000-8000-000000000001', '11111111111111111111111111111111',

@@ -2,9 +2,10 @@ import "server-only";
 import { createPublicKey, verify } from "node:crypto";
 import { base58 } from "@scure/base";
 import BN from "bn.js";
+import { lendingRewardRateModelPda, liquidityPda } from "@jup-ag/lend";
 import { getDepositIxs, getLendingTokenDetails, getRedeemIxs, getWithdrawIxs } from "@jup-ag/lend/earn";
 import { ACCOUNT_SIZE, AccountLayout, createAssociatedTokenAccountIdempotentInstruction,
-  createSyncNativeInstruction, createTransferCheckedInstruction, getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID, unpackAccount } from "@solana/spl-token";
+  createSyncNativeInstruction, createTransferCheckedInstruction, getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID, unpackAccount, unpackMint } from "@solana/spl-token";
 import { Connection, PublicKey, SystemProgram, TransactionMessage, VersionedTransaction, type TokenBalance,
   type TransactionInstruction, type VersionedMessage, type VersionedTransactionResponse } from "@solana/web3.js";
 import type { EarnAction, EarnAsset } from "./database.types";
@@ -89,10 +90,33 @@ export async function solSpendLimits(rpc: Connection, owner: PublicKey, wallet: 
 type Pool = { rate: EarnRate; unit: bigint; assetsPerUnit: bigint };
 const pools = new Map<LendingAsset, { rpc: Connection; value: Promise<Pool>; expires: number }>();
 
+async function readPoolDetails(rpc: Connection, asset: LendingAsset) {
+  const mint = mintKey(asset);
+  const market = new PublicKey(lendingMarkets[asset].account);
+  const lendingToken = new PublicKey(receiptMints[asset]);
+  const reserve = liquidityPda.getReserve(mint, "main");
+  const rewards = lendingRewardRateModelPda.getLendingRewardsRateModel(mint, "main");
+  const { context, value: [pool, liquidity, model, receipt] } = await rpc.getMultipleAccountsInfoAndContext(
+    [market, reserve, rewards, lendingToken], commitment);
+  if (pool?.owner.toBase58() !== lendingProgram || liquidity?.owner.toBase58() !== liquidityProgram ||
+      !model?.owner.equals(lendingRewardRateModelPda.getLendingRewardRateModelProgramId("main"))) {
+    throw new Error("Unexpected Earn pool accounts");
+  }
+  const token = unpackMint(lendingToken, receipt);
+  if (!token.isInitialized || token.decimals !== assetInfo(asset).decimals) throw new Error("Invalid Earn receipt mint");
+  const accounts = new Map([[reserve.toBase58(), liquidity], [rewards.toBase58(), model]]);
+  const connection = Object.assign(Object.create(rpc) as Connection, {
+    getProgramAccounts: async () => [{ pubkey: market, account: pool }],
+    getTokenSupply: async () => ({ context, value: { amount: token.supply.toString() } }),
+    getAccountInfoAndContext: async (key: PublicKey) => ({ context, value: accounts.get(key.toBase58()) ?? null }),
+  });
+  return getLendingTokenDetails({ connection, market: "main", lendingToken });
+}
+
 export function lendPool(rpc: Connection, asset: LendingAsset) {
   const cached = pools.get(asset);
   if (cached?.rpc === rpc && cached.expires > Date.now()) return cached.value;
-  const value = getLendingTokenDetails({ connection: rpc, market: "main", lendingToken: new PublicKey(receiptMints[asset]) }).then((details) => {
+  const value = readPoolDetails(rpc, asset).then((details) => {
     if (details.address.toBase58() !== receiptMints[asset] || details.asset.toBase58() !== assetInfo(asset).mint ||
         details.decimals !== assetInfo(asset).decimals) throw new Error("Unexpected Earn market");
     // The lending SDK returns supply and reward APR in basis points.
