@@ -38,6 +38,16 @@ export default async function Home({ searchParams }: QueryPage) {
           <div className="hero-actions">
             <GetStarted icon={<ArrowRight size={18} aria-hidden="true" />} />
           </div>
+          <p className="hero-credit">
+            Powered by{" "}
+            <a href="https://www.coingecko.com/" target="_blank" rel="noreferrer">
+              <Image src="/coingecko.png" width={24} height={24} alt="" />CoinGecko
+            </a>{" "}
+            and{" "}
+            <a href="https://solana.com/" target="_blank" rel="noreferrer">
+              <Image src="/solana.png" width={24} height={24} alt="" />Solana
+            </a>
+          </p>
         </div>
         <div className="hero-art">
           <Image src="/care-morning.webp" alt="A woman taking a quiet moment by a sunlit window" fill

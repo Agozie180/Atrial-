@@ -88,6 +88,10 @@ summary { cursor: pointer; }
 .hero-description { margin-block: 22px 24px; color: var(--muted); max-width: 440px; font-size: clamp(1rem, 1.4vw, 1.17rem); line-height: 1.6; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .hero-actions .button { min-height: 50px; border-radius: 12px; padding-inline: 16px; }
+.hero-credit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 20px; font-size: .875rem; color: var(--muted); }
+.hero-credit a { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; }
+.hero-credit a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.hero-credit img { border-radius: 50%; }
 .hero-art { isolation: isolate; position: relative; min-height: 488px; overflow: hidden; border-radius: 28px; background: var(--paper); box-shadow: 0 14px 35px rgb(0 0 0 / .11); }
 .hero-art img, .auth-photo img { object-fit: cover; object-position: 50% 43%; }
 .hero-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, #00000055, transparent 42%); pointer-events: none; }
@@ -515,6 +519,7 @@ summary { cursor: pointer; }
   .brand { font-size: 1.75rem; }
   .brand-mark { width: 34px; height: 34px; }
   .hero-actions .button { min-height: 44px; padding-inline: 11px; font-size: .88rem; }
+  .hero-credit { gap: 6px; font-size: .8125rem; }
   .page-heading { align-items: flex-start; flex-direction: column; gap: 9px; }
   .form-grid { grid-template-columns: minmax(0, 1fr); gap: 11px; }
   .dashboard-date-card { width: 78px; height: 88px; margin: 0; }
