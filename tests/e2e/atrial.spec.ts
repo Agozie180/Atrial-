@@ -794,7 +794,7 @@ test("Care Fund compares each full cost with days that have prices", async ({ pa
         } });
     });
   });
-  const history = [110, 95, 100].map((value, index) => ({ day: ["2026-04-02", "2026-04-12", "2026-04-14"][index], value }));
+  const history = [110, 95, 100].map((value, index) => ({ day: ["2026-04-02", "2026-04-12", "2026-04-14"][index], value, prices: { solana: value } }));
   await page.route("**/api/care-fund/portfolio", (route) => route.fulfill({ json: {
     ...valueHoldings([{ asset: assets[0], amount: "1" }], new Map()),
     asOf: "2026-04-15T12:00:00Z", history, historyStatus: "available",
@@ -823,7 +823,40 @@ test("Care Fund compares each full cost with days that have prices", async ({ pa
   await page.getByLabel("Chart range").selectOption("90");
   await expect(chart).toContainText("3 of 3 days");
   await expect(chart).toContainText("Days without complete prices excluded: 87");
+  const quotes = [61.148896471788454, 59.16416843589594, 59.685730698323255, 62.36208739019258, 57.954418184237866, 57.293946304945344, 57.094399506294025];
+  const amount = "0.00945";
+  const spot = 57.30753746845857;
+  await page.route("**/api/care-fund/portfolio", (route) => route.fulfill({ json: {
+    ...valueHoldings([{ asset: assets[0], amount }], new Map([["solana", {
+      name: "Solana", price: spot, change24h: null, marketCap: null, updatedAt: new Date().toISOString(),
+    }]])),
+    asOf: "2026-12-14T12:00:00Z", historyStatus: "available",
+    history: quotes.map((price, index) => ({ day: `2026-12-${String(index + 7).padStart(2, "0")}`, value: Number(amount) * price, prices: { solana: price } })),
+  } satisfies Portfolio }));
+  await page.goto("/care-fund?new=1");
+  await page.getByLabel("Goal name").fill("Lab visit");
+  await page.getByLabel("Target amount (USD)").fill("200");
+  await page.getByRole("button", { name: "Create goal" }).click();
+  await expect(page.getByRole("heading", { name: "Lab visit" })).toBeVisible();
+  await page.getByLabel("Chart range").selectOption("7");
+  await expect(page.locator(".portfolio-value")).toHaveText("$0.54155623");
+  await expect(page.locator(".holdings-list")).toContainText("$57.30753746845857 per SOL");
+  await expect(chart).toContainText("0 of 7 days");
+  await expect(chart.locator(".recharts-reference-line-line")).toHaveCount(0);
+  const curve = chart.locator(".recharts-area-curve");
+  await expect.poll(async () => (await curve.boundingBox())?.height ?? 0).toBeGreaterThan(100);
+  await chart.getByText("View chart data").click();
+  const rows = chart.locator("tbody tr");
+  await expect(rows.first()).toContainText("$0.5395420753344785");
+  await expect(rows.first()).toContainText("SOL $57.094399506294025");
+  await expect(rows.nth(1)).toContainText("$0.5414277925817335");
+  const include = chart.getByRole("checkbox", { name: /Include the \$200.00 target/ });
+  await include.check();
+  await expect(chart.locator(".recharts-reference-line-line")).toHaveAttribute("y", "200");
+  await include.uncheck();
   await page.setViewportSize({ width: 320, height: 640 });
+  await expect.poll(async () => (await curve.boundingBox())?.width ?? Infinity).toBeLessThan(320);
+  await expect.poll(async () => (await curve.boundingBox())?.height ?? 0).toBeGreaterThan(100);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
@@ -875,6 +908,10 @@ test("a Wallet Standard connection reads live Solana balances and CoinGecko mark
   expect(data.historyStatus).toBe("available");
   expect(data.history.length).toBeGreaterThan(1);
   expect(data.history.every(({ day }) => day < data.asOf.slice(0, 10))).toBe(true);
+  for (const point of data.history) {
+    const total = data.holdings.reduce((sum, { amount, asset }) => sum + Number(amount) * point.prices[asset.id]!, 0);
+    expect(point.value).toBe(total);
+  }
   await expect(page.getByText(/% covered/)).toBeVisible();
   await expect(page.getByText("$125.00 saved", { exact: true })).toBeVisible();
   expect(data.oldestPriceAt).toBeTruthy();
@@ -897,6 +934,8 @@ test("a Wallet Standard connection reads live Solana balances and CoinGecko mark
   await page.screenshot({ path: info.outputPath("care-fund-live.png"), fullPage: true, caret: "initial" });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+  await expect.poll(() => page.locator(".chart-wrap .recharts-wrapper").evaluate((el) => el.clientWidth)).toBeLessThan(390);
+  await expect(page.locator(".chart-wrap .recharts-area-curve")).toBeVisible();
   await expect(page.getByRole("button", { name: /Connect .*wallet|Use Atrial wallet|Disconnect/ })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Estimated wallet value" })).toBeVisible();
   await expect(page.getByText("$125.00 saved", { exact: true })).toBeVisible();

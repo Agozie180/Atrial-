@@ -17,7 +17,7 @@ export type AssetId = Asset["id"];
 export type Duration = 7 | 30 | 90;
 export type Market = { name: string; price: number | null; change24h: number | null; marketCap: number | null; updatedAt: string | null };
 export type Holding = { asset: Asset; amount: string; market: Market | null; valueUsd: number | null };
-export type ChartPoint = { day: string; value: number };
+export type ChartPoint = { day: string; value: number; prices: Partial<Record<AssetId, number>> };
 export type Portfolio = {
   holdings: Holding[];
   pricedSubtotalUsd: number;
@@ -111,12 +111,15 @@ export function historicalValues(
   const first = priceSeries.get(balances[0].asset.id);
   if (!first) return [];
   return [...first.keys()].sort().flatMap((day) => {
-    const values = balances.map(({ asset, amount }) => {
+    const prices: ChartPoint["prices"] = {};
+    let value = 0;
+    for (const { asset, amount } of balances) {
       const price = priceSeries.get(asset.id)?.get(day);
-      return price === undefined ? undefined : Number(amount) * price;
-    });
-    if (values.some((value) => value === undefined)) return [];
-    return [{ day, value: values.reduce<number>((total, value) => total + (value ?? 0), 0) }];
+      if (price === undefined) return [];
+      prices[asset.id] = price;
+      value += Number(amount) * price;
+    }
+    return [{ day, value, prices }];
   });
 }
 
@@ -132,7 +135,7 @@ export function goalCoverage(value: number | null, target: number) {
   return value === null ? null : { percent: value / target * 100, remaining: Math.max(0, target - value) };
 }
 
-export function historicalGoalCoverage(history: ChartPoint[], target: number) {
+export function historicalGoalCoverage(history: Pick<ChartPoint, "value">[], target: number) {
   if (history.length < 2) return null;
   const values = history.map(({ value }) => value);
   return {

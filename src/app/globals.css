@@ -452,7 +452,8 @@ summary { cursor: pointer; }
 .holdings-list { display: grid; gap: 2px; }
 .holding { display: flex; align-items: center; gap: 9px; padding: 10px 0; border-top: 1px solid var(--line); }
 .holding .token-symbol { font-size: .72rem; font-weight: 720; }
-.holding .row-meta { text-align: right; }
+.holding .row-meta { min-width: 0; max-width: 42%; text-align: right; }
+.holding .row-meta strong, .holding .row-meta time { max-width: 100%; overflow-wrap: anywhere; }
 .goal-card { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 11px; }
 .goal-card h3 { font-size: 1rem; overflow-wrap: anywhere; }
 .goal-wallet { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
@@ -461,7 +462,7 @@ summary { cursor: pointer; }
 .goal-progress::-webkit-progress-bar { background: var(--neutral); }
 .goal-progress::-webkit-progress-value { background: var(--brand); border-radius: 9px; }
 .goal-progress::-moz-progress-bar { background: var(--brand); }
-.chart-wrap { height: 250px; min-width: 0; font-size: .79rem; }
+.chart-wrap { height: 250px; min-width: 0; overflow: clip; font-size: .79rem; }
 .chart-data { padding-top: 8px; }
 .chart-data table { margin-top: 6px; width: min(100%, 430px); font-size: .84rem; }
 .chart-data td, .chart-data th { padding: 4px; text-align: start; border-bottom: 1px solid var(--line); }
@@ -514,6 +515,8 @@ summary { cursor: pointer; }
   .family-grid, .fund-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 420px) {
+  .holding { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .holding .row-meta { grid-column: 2; max-width: 100%; flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
   .public-container { width: calc(100% - 30px); }
   .public-nav-actions .button { padding-inline: 10px; }
   .brand { font-size: 1.75rem; }

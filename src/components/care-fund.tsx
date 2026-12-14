@@ -6,7 +6,7 @@ import { ArrowDownUp, ArrowRight, ExternalLink, Landmark, LoaderCircle, RefreshC
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { GoalWithCare } from "@/lib/database.types";
 import type { EarnSnapshot, EarnTransport } from "@/lib/earn";
-import { assets, estimatedMoney, expirePortfolioQuotes, goalCoverage, historicalGoalCoverage, historyWindow, maxHistoryDays, money, nextQuoteExpiry, percent, unitPrice,
+import { assets, estimatedMoney, expirePortfolioQuotes, goalCoverage, historicalGoalCoverage, historyWindow, maxHistoryDays, money, nextQuoteExpiry, percent,
   type Duration, type Holding, type Portfolio } from "@/lib/portfolio";
 import { formatDay, formatWhen } from "@/lib/schedule";
 import { useConnectedSolanaAddresses } from "@/lib/wallet-standard";
@@ -14,13 +14,13 @@ import { EmptyState, IconTile } from "./ui";
 import { ReceiveWallet } from "./receive-wallet";
 
 type Result = { key: string; portfolio?: Portfolio; error?: string };
-const compactUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact" });
-const scientificUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "scientific", maximumSignificantDigits: 2 });
+const portfolioUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 8 });
+const quoteUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 20 });
+const tinyUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumSignificantDigits: 8 });
 const quoteTime = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
 
-function chartMoney(value: number) {
-  if (value > 0 && value < 1e-8) return scientificUsd.format(value);
-  return value < 0.01 ? estimatedMoney(value) : compactUsd.format(value);
+function portfolioMoney(value: number) {
+  return value > 0 && value < 0.0001 ? tinyUsd.format(value) : portfolioUsd.format(value);
 }
 
 function CoinGeckoCredit() {
@@ -40,11 +40,11 @@ function HoldingRow({ holding }: { holding: Holding }) {
     <div className="row-copy">
       <h3 className="small">{market?.name ?? asset.name}</h3>
       <p className="small wrap-content">{amount} {asset.symbol}</p>
-      {market?.price != null && <p className="small muted"><span className="fund-value">{unitPrice(market.price)}</span> per {asset.symbol}
+      {market?.price != null && valueUsd != null && <p className="small muted wrap-content"><span className="fund-value">{quoteUsd.format(market.price)}</span> per {asset.symbol}
         {market.change24h != null && <> · <span className="fund-value">{percent(market.change24h)}</span> (24h)</>}</p>}
     </div>
     <div className="row-meta">
-      <strong>{valueUsd == null ? "Price unavailable" : estimatedMoney(valueUsd)}</strong>
+      <strong>{valueUsd == null ? "Price unavailable" : portfolioMoney(valueUsd)}</strong>
       {market?.updatedAt && <time dateTime={market.updatedAt}>{new Date(market.updatedAt).toISOString().slice(11, 16)} UTC</time>}
     </div>
   </li>;
@@ -59,9 +59,23 @@ function HistoricalChart({ portfolio, days, changeDays, pending, goals, goalId, 
   changeDays: (value: Duration) => void;
   pending: boolean;
 }) {
+  const [expandedGoal, setExpandedGoal] = useState<string>();
   const history = portfolio ? historyWindow(portfolio.history, portfolio.asOf, days) : [];
   const goal = goals.find(({ id }) => id === goalId) ?? goals[0];
   const comparison = goal && historicalGoalCoverage(history, goal.target_usd);
+  const values = history.map(({ value }) => value);
+  const low = values.length ? Math.min(...values) : 0;
+  const high = values.length ? Math.max(...values) : 0;
+  const spread = high - low || high * 0.01 || 0.01;
+  // A distant goal can flatten real price movements into a single row of pixels.
+  const target = comparison ? goal.target_usd : undefined;
+  const distant = target !== undefined && Math.max(high, target) - Math.min(low, target) > 10 * spread;
+  const showTarget = target !== undefined && (!distant || expandedGoal === goal.id);
+  const floor = showTarget ? Math.min(low, target) : low;
+  const ceiling = showTarget ? Math.max(high, target) : high;
+  const padding = (ceiling - floor || spread) * 0.1;
+  const tickDigits = Math.max(0, Math.min(15, 2 - Math.floor(Math.log10(padding))));
+  const tickUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: tickDigits });
   const series = history.flatMap((point, index) => {
     const nextDay = new Date(point.day + "T00:00:00Z");
     nextDay.setUTCDate(nextDay.getUTCDate() + 1);
@@ -71,13 +85,13 @@ function HistoricalChart({ portfolio, days, changeDays, pending, goals, goalId, 
   }).map(({ day, value }) => ({ time: Date.parse(day + "T00:00:00Z"), value }));
   return <section className="panel chart-panel scroll-mt-24" id="care-history" tabIndex={-1}>
     <div className="panel-heading chart-heading">
-      <div><h2>Portfolio market history</h2><p>Current holdings valued at CoinGecko’s daily USD prices.</p></div>
+      <div><h2>Portfolio market history</h2><p>Today’s holdings at CoinGecko’s 00:00 UTC prices for each completed day.</p></div>
       {comparison && !pending && goals.length > 1 && <label className="field w-full max-w-64"><span className="sr-only">Compare care cost</span>
         <select value={goal.id} onChange={(event) => chooseGoal(event.currentTarget.value)}>
           {goals.map((item) => <option key={item.id} value={item.id}>{item.name} ({money(item.target_usd)})</option>)}
         </select></label>}
       <label className="field chart-range"><span className="sr-only">Chart range</span>
-        <select value={days} onChange={(event) => changeDays(Number(event.currentTarget.value) as Duration)}>
+        <select value={days} onChange={(event) => { setExpandedGoal(undefined); changeDays(Number(event.currentTarget.value) as Duration); }}>
           <option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option>
         </select></label>
     </div>
@@ -89,6 +103,10 @@ function HistoricalChart({ portfolio, days, changeDays, pending, goals, goalId, 
             {comparison.largestGap > 0 && <> The most you would have been short was <strong>{comparison.largestGap < .01 ? "<$0.01" : money(comparison.largestGap)}</strong>.</>}
           </p>
           {comparison.pricedDays < days && <p className="small muted">Days without complete prices excluded: {days - comparison.pricedDays}.</p>}
+          {distant && <label className="small mt-2 flex items-center gap-2">
+            <input type="checkbox" checked={showTarget} onChange={(event) => setExpandedGoal(event.target.checked ? goal.id : undefined)} />
+            Include the {money(goal.target_usd)} target on the chart
+          </label>}
         </div>}
         <div className="chart-wrap">
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
@@ -97,24 +115,32 @@ function HistoricalChart({ portfolio, days, changeDays, pending, goals, goalId, 
                 <stop offset="0%" stopColor="var(--care-green)" stopOpacity={.19} /><stop offset="100%" stopColor="var(--care-green)" stopOpacity={.02} />
               </linearGradient></defs>
               <CartesianGrid stroke="var(--line)" vertical={false} />
-              {comparison && <ReferenceLine y={goal.target_usd} stroke="var(--ink)" strokeDasharray="6 4" ifOverflow="extendDomain" />}
+              {showTarget && <ReferenceLine y={target} stroke="var(--ink)" strokeDasharray="6 4" />}
               <XAxis dataKey="time" type="number" scale="time" domain={["dataMin", "dataMax"]} minTickGap={20}
                 tickLine={false} axisLine={false} tick={{ fill: "var(--ink)" }}
                 tickFormatter={(time: number) => formatDay(new Date(time).toISOString().slice(0, 10), { day: "numeric", month: "short" })} />
-              <YAxis width="auto" tickLine={false} axisLine={false} tick={{ fill: "var(--ink)" }} tickFormatter={chartMoney} />
-              <Tooltip formatter={(value) => [estimatedMoney(Number(value)), "Estimated value"]}
+              <YAxis width="auto" domain={[Math.max(0, floor - padding), ceiling + padding]} niceTicks="none"
+                tickLine={false} axisLine={false} tick={{ fill: "var(--ink)" }} tickFormatter={(value) => tickUsd.format(value)} />
+              <Tooltip formatter={(value) => [portfolioMoney(Number(value)), "Estimated value"]} contentStyle={{ maxWidth: 198, overflowWrap: "anywhere" }}
                 labelFormatter={(time) => formatDay(new Date(Number(time)).toISOString().slice(0, 10))}
                 itemStyle={{ color: "var(--ink)" }} />
-              <Area type="linear" dataKey="value" name="Estimated value" stroke="var(--care-green)" strokeWidth={2.3}
+              <Area type="linear" dataKey="value" name="Estimated value" stroke="var(--care-green)" strokeWidth={2.3} baseValue="dataMin"
+                dot={history.length <= 7 || series.length > history.length ? { r: 2, fill: "var(--care-green)" } : false}
                 fill="url(#portfolio-fill)" isAnimationActive={false} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
-        {comparison && <p className="small muted"><span aria-hidden="true" className="mr-2 inline-block w-6 align-middle border-t-2 border-dashed border-black" />Full cost of care. The green line uses what’s in your wallet today at past prices. It doesn’t predict future prices or include recorded savings.</p>}
+        {comparison && <p className="small muted">{showTarget && <><span aria-hidden="true" className="mr-2 inline-block w-6 align-middle border-t-2 border-dashed border-black" />Full cost of care. </>}The green line uses what’s in your wallet today at past prices. It doesn’t predict future prices or include recorded savings.</p>}
         <details className="chart-data"><summary className="text-link">View chart data</summary>
-          <table><caption className="sr-only">Current holdings valued at historical prices in USD</caption>
-            <thead><tr><th scope="col">Date (UTC)</th><th scope="col">Estimated value</th></tr></thead>
-            <tbody>{[...history].reverse().map(({ day, value }) => <tr key={day}><td>{formatDay(day)}</td><td>{estimatedMoney(value)}</td></tr>)}</tbody>
+          <table className="tabular-nums"><caption className="sr-only">Current holdings valued at historical prices in USD</caption>
+            <thead><tr><th scope="col">Date (UTC)</th><th scope="col">Estimated value and CoinGecko unit prices</th></tr></thead>
+            <tbody>{[...history].reverse().map(({ day, value, prices }) => <tr key={day}>
+              <td>{formatDay(day)}</td><td className="wrap-content"><strong>{quoteUsd.format(value)}</strong>
+                {portfolio?.holdings.map(({ asset }) => {
+                  const price = prices?.[asset.id];
+                  return price != null && <div className="muted" key={asset.id}>{asset.symbol} {quoteUsd.format(price)}</div>;
+                })}
+              </td></tr>)}</tbody>
           </table>
         </details>
       </> : <EmptyState icon={TrendingUp}
@@ -295,8 +321,8 @@ export function CareFund({ goals, address: activeAddress, earn, transport, onRef
           <IconTile icon={Landmark} /></div>
         {pending ? <div className="empty-state" role="status"><LoaderCircle className="spin" size={23} />Loading confirmed balances and market data…</div> :
           portfolio ? <>
-            <p className="portfolio-value">{portfolio.estimatedUsd == null ? "Price incomplete" : estimatedMoney(portfolio.estimatedUsd)}</p>
-            {portfolio.estimatedUsd == null && <p className="small muted">Priced subtotal <span className="fund-value">{estimatedMoney(portfolio.pricedSubtotalUsd)}</span>. Some market prices are missing or out of date.</p>}
+            <p className="portfolio-value wrap-content">{portfolio.estimatedUsd == null ? "Price incomplete" : portfolioMoney(portfolio.estimatedUsd)}</p>
+            {portfolio.estimatedUsd == null && <p className="small muted">Priced subtotal <span className="fund-value">{portfolioMoney(portfolio.pricedSubtotalUsd)}</span>. Some market prices are missing or out of date.</p>}
             <p className="small muted">Balances checked <time dateTime={portfolio.asOf}>{new Date(portfolio.asOf).toISOString().slice(11, 16)} UTC</time></p>
             {portfolio.holdings.length ? <ul className="holdings-list section-gap">{portfolio.holdings.map((holding) =>
               <HoldingRow key={holding.asset.id} holding={holding} />)}</ul> :
@@ -312,7 +338,7 @@ export function CareFund({ goals, address: activeAddress, earn, transport, onRef
         </details>
       </section>}
     </div>
-    {address && <HistoricalChart portfolio={portfolio} days={days} changeDays={setDays} pending={pending}
+    {address && <HistoricalChart key={address} portfolio={portfolio} days={days} changeDays={setDays} pending={pending}
       goals={goals} goalId={goalId} chooseGoal={chooseGoal} />}
   </div>;
 }

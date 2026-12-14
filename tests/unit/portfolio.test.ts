@@ -57,11 +57,11 @@ describe("Care Fund calculations", () => {
       ["solana", new Map([["2026-04-01", 120], ["2026-04-02", 130]])],
       ["usd-coin", new Map([["2026-04-02", 0.99]])],
     ]);
-    expect(historicalValues(balances, series)).toEqual([{ day: "2026-04-02", value: 269.9 }]);
+    expect(historicalValues(balances, series)).toEqual([{ day: "2026-04-02", value: 269.9, prices: { solana: 130, "usd-coin": 0.99 } }]);
   });
 
   it("uses complete UTC days for each chart range", () => {
-    const history = ["2026-03-24", "2026-03-25", "2026-03-31", "2026-04-01"].map((day) => ({ day, value: 100 }));
+    const history = ["2026-03-24", "2026-03-25", "2026-03-31", "2026-04-01"].map((day) => ({ day, value: 100, prices: { solana: 100 } }));
     expect(historyWindow(history, "2026-04-01T00:01:05.000Z", 7).map(({ day }) => day)).toEqual(["2026-03-25", "2026-03-31"]);
     expect(historyWindow(history, "2026-04-01T00:01:05.000Z", 90)).toHaveLength(3);
   });

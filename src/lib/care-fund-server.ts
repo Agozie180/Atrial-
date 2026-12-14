@@ -63,10 +63,10 @@ const marketItem = z.object({
   last_updated: z.iso.datetime({ offset: true }).nullable(),
 });
 
-export async function spotQuotes() {
+export async function spotQuotes(revalidate = 60) {
   const ids = assets.map((asset) => asset.id).join(",");
   const path = "/coins/markets?vs_currency=usd&ids=" + encodeURIComponent(ids) + "&precision=full";
-  const data = z.array(z.unknown()).parse(await coinGecko(path, 60));
+  const data = z.array(z.unknown()).parse(await coinGecko(path, revalidate));
   const quotes = new Map<string, Market>();
   for (const row of data) {
     const parsed = marketItem.safeParse(row);
@@ -79,7 +79,7 @@ export async function spotQuotes() {
 
 async function dailyPrices(id: string) {
   // CoinGecko uses daily UTC granularity automatically for windows longer than 90 days.
-  const path = "/coins/" + id + "/market_chart?vs_currency=usd&days=" + (maxHistoryDays + 1);
+  const path = "/coins/" + id + "/market_chart?vs_currency=usd&days=" + (maxHistoryDays + 1) + "&precision=full";
   const data = z.object({ prices: z.array(z.tuple([z.number().int().positive(), z.number().positive()])) })
     .parse(await coinGecko(path, 3600));
   const daysByPrice = new Map<string, number>();
@@ -96,7 +96,7 @@ export async function livePortfolio(address: string, days: Duration): Promise<Po
     return { ...valueHoldings([], new Map()), history: [], historyStatus: "empty", asOf };
   }
   const [market, samples] = await Promise.all([
-    spotQuotes().catch(() => new Map<string, Market>()),
+    spotQuotes(0).catch(() => new Map<string, Market>()),
     Promise.allSettled(balances.map(async ({ asset }) => [asset.id, await dailyPrices(asset.id)] as const)),
   ]);
   const prices = new Map(samples.flatMap((result) => result.status === "fulfilled" ? [result.value] : []));
