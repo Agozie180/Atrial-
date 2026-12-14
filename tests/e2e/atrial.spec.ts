@@ -753,14 +753,26 @@ test("Care Fund saves progress and shows it on the dashboard without a wallet co
   page.on("request", (request) => { if (request.url().endsWith("/api/care-fund/portfolio")) portfolioLookups++; });
   await panel.getByRole("link", { name: "Create a savings goal" }).click();
   await page.getByLabel("Goal name").fill("Physical therapy");
+  const saved = page.getByLabel("Amount saved (USD)");
+  const preview = page.locator("output");
   await page.getByLabel("Target amount (USD)").fill("180");
-  await page.getByLabel("Amount saved (USD)").fill("40.50");
+  await saved.fill("1e2");
+  await expect(preview).toBeEmpty();
+  expect(await saved.evaluate((input: HTMLInputElement) => input.validity.valid)).toBe(false);
+  await saved.clear();
+  await expect(preview).toContainText("$180.00 left to save");
+  await saved.fill("200");
+  await expect(preview).toContainText("Savings target reached");
+  await saved.fill("40.50");
+  await expect(preview).toContainText("$139.50 left to save");
   await page.getByRole("button", { name: "Create goal" }).click();
   await expect(page.getByText("$139.50 left to save", { exact: false })).toBeVisible();
   const progress = page.getByRole("progressbar", { name: "Physical therapy savings progress" });
   await expect(progress).toHaveAttribute("value", "40.5");
   await page.getByRole("link", { name: "Edit Physical therapy" }).click();
+  await expect(preview).toContainText("$139.50 left to save");
   await page.getByLabel("Amount saved (USD)").fill("180");
+  await expect(preview).toContainText("Savings target reached");
   await page.getByRole("button", { name: "Save goal" }).click();
   await expect(page.getByText("Savings target reached", { exact: false })).toBeVisible();
   await page.reload();
@@ -769,6 +781,50 @@ test("Care Fund saves progress and shows it on the dashboard without a wallet co
   await expect(panel.getByText("$180.00 saved of $180.00")).toBeVisible();
   expect(portfolioLookups).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+});
+
+test("Care Fund compares each full cost with days that have prices", async ({ page }) => {
+  const user = await createAccount("Care cost comparison");
+  await page.addInitScript(() => {
+    const account = { address: "Vote111111111111111111111111111111111111111", publicKey: new Uint8Array(32), chains: ["solana:mainnet"], features: [] };
+    window.addEventListener("wallet-standard:app-ready", (event) => {
+      (event as CustomEvent<{ register: (wallet: object) => void }>).detail.register({ version: "1.0.0", name: "Test wallet",
+        icon: "data:image/png;base64,AA==", chains: account.chains, accounts: [account], features: {
+          "standard:connect": { version: "1.0.0", connect: async () => ({ accounts: [account] }) },
+        } });
+    });
+  });
+  const history = [110, 95, 100].map((value, index) => ({ day: ["2026-04-02", "2026-04-12", "2026-04-14"][index], value }));
+  await page.route("**/api/care-fund/portfolio", (route) => route.fulfill({ json: {
+    ...valueHoldings([{ asset: assets[0], amount: "1" }], new Map()),
+    asOf: "2026-04-15T12:00:00Z", history, historyStatus: "available",
+  } satisfies Portfolio }));
+  await signIn(page, user.email);
+  for (const [name, cost] of [["Eye exam", "100"], ["Refill", "50"]]) {
+    await page.goto("/care-fund?new=1");
+    await page.getByLabel("Goal name").fill(name);
+    await page.getByLabel("Target amount (USD)").fill(cost);
+    await page.getByLabel("Amount saved (USD)").fill("25");
+    await page.getByRole("button", { name: "Create goal" }).click();
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+  }
+  const chart = page.locator("#care-history");
+  await page.getByRole("article").filter({ hasText: "Eye exam" }).getByRole("link", { name: /Compare past prices/ }).click();
+  await expect(chart).toContainText("2 of 3 days");
+  await expect(chart.locator(".recharts-reference-line-line")).toHaveAttribute("y", "100");
+  await page.getByLabel("Chart range").selectOption("7");
+  await expect(chart).toContainText("1 of 2 days");
+  await expect(chart).toContainText("$5.00");
+  await expect(chart).toContainText("Days without complete prices excluded: 5");
+  await page.getByLabel("Compare care cost").selectOption({ label: "Refill ($50.00)" });
+  await expect(chart).toContainText("2 of 2 days");
+  await expect(chart).not.toContainText("$5.00");
+  await expect(chart.locator(".recharts-reference-line-line")).toHaveAttribute("y", "50");
+  await page.getByLabel("Chart range").selectOption("90");
+  await expect(chart).toContainText("3 of 3 days");
+  await expect(chart).toContainText("Days without complete prices excluded: 87");
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
 test("a Wallet Standard connection reads live Solana balances and CoinGecko market history", async ({ page }, info) => {

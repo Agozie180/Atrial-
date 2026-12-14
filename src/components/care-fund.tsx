@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowDownUp, ArrowRight, ExternalLink, Landmark, LoaderCircle, RefreshCw, Target, TrendingUp, Wallet as WalletIcon } from "lucide-react";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { GoalWithCare } from "@/lib/database.types";
 import type { EarnSnapshot, EarnTransport } from "@/lib/earn";
 import { assets, estimatedMoney, expirePortfolioQuotes, goalCoverage, historicalGoalCoverage, historyWindow, maxHistoryDays, money, nextQuoteExpiry, percent, unitPrice,
@@ -50,13 +50,18 @@ function HoldingRow({ holding }: { holding: Holding }) {
   </li>;
 }
 
-function HistoricalChart({ portfolio, days, changeDays, pending }: {
+function HistoricalChart({ portfolio, days, changeDays, pending, goals, goalId, chooseGoal }: {
+  goals: GoalWithCare[];
+  goalId?: string;
+  chooseGoal: (id: string) => void;
   portfolio?: Portfolio;
   days: Duration;
   changeDays: (value: Duration) => void;
   pending: boolean;
 }) {
   const history = portfolio ? historyWindow(portfolio.history, portfolio.asOf, days) : [];
+  const goal = goals.find(({ id }) => id === goalId) ?? goals[0];
+  const comparison = goal && historicalGoalCoverage(history, goal.target_usd);
   const series = history.flatMap((point, index) => {
     const nextDay = new Date(point.day + "T00:00:00Z");
     nextDay.setUTCDate(nextDay.getUTCDate() + 1);
@@ -64,9 +69,13 @@ function HistoricalChart({ portfolio, days, changeDays, pending }: {
     return index + 1 < history.length && dayAfter !== history[index + 1].day
       ? [point, { day: dayAfter, value: null }] : [point];
   }).map(({ day, value }) => ({ time: Date.parse(day + "T00:00:00Z"), value }));
-  return <section className="panel chart-panel">
+  return <section className="panel chart-panel scroll-mt-24" id="care-history" tabIndex={-1}>
     <div className="panel-heading chart-heading">
       <div><h2>Portfolio market history</h2><p>Current holdings valued at CoinGecko’s daily USD prices.</p></div>
+      {comparison && !pending && goals.length > 1 && <label className="field w-full max-w-64"><span className="sr-only">Compare care cost</span>
+        <select value={goal.id} onChange={(event) => chooseGoal(event.currentTarget.value)}>
+          {goals.map((item) => <option key={item.id} value={item.id}>{item.name} ({money(item.target_usd)})</option>)}
+        </select></label>}
       <label className="field chart-range"><span className="sr-only">Chart range</span>
         <select value={days} onChange={(event) => changeDays(Number(event.currentTarget.value) as Duration)}>
           <option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option>
@@ -74,6 +83,13 @@ function HistoricalChart({ portfolio, days, changeDays, pending }: {
     </div>
     {pending ? <div className="skeleton chart-wrap" role="status"><span className="sr-only">Loading market history</span></div> :
       history.length >= 2 ? <>
+        {comparison && <div className="mb-3 wrap-content" aria-live="polite" aria-atomic="true">
+          <p><strong>Would your wallet alone have covered {goal.name}?</strong></p>
+          <p className="small"><strong className="text-(--care-green)">{comparison.coveredDays} of {comparison.pricedDays} days</strong> at or above the <strong>{money(goal.target_usd)}</strong> target.
+            {comparison.largestGap > 0 && <> The most you would have been short was <strong>{comparison.largestGap < .01 ? "<$0.01" : money(comparison.largestGap)}</strong>.</>}
+          </p>
+          {comparison.pricedDays < days && <p className="small muted">Days without complete prices excluded: {days - comparison.pricedDays}.</p>}
+        </div>}
         <div className="chart-wrap">
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <AreaChart data={series} margin={{ top: 10, right: 10, left: 5, bottom: 3 }}>
@@ -81,6 +97,7 @@ function HistoricalChart({ portfolio, days, changeDays, pending }: {
                 <stop offset="0%" stopColor="var(--care-green)" stopOpacity={.19} /><stop offset="100%" stopColor="var(--care-green)" stopOpacity={.02} />
               </linearGradient></defs>
               <CartesianGrid stroke="var(--line)" vertical={false} />
+              {comparison && <ReferenceLine y={goal.target_usd} stroke="var(--ink)" strokeDasharray="6 4" ifOverflow="extendDomain" />}
               <XAxis dataKey="time" type="number" scale="time" domain={["dataMin", "dataMax"]} minTickGap={20}
                 tickLine={false} axisLine={false} tick={{ fill: "var(--ink)" }}
                 tickFormatter={(time: number) => formatDay(new Date(time).toISOString().slice(0, 10), { day: "numeric", month: "short" })} />
@@ -93,6 +110,7 @@ function HistoricalChart({ portfolio, days, changeDays, pending }: {
             </AreaChart>
           </ResponsiveContainer>
         </div>
+        {comparison && <p className="small muted"><span aria-hidden="true" className="mr-2 inline-block w-6 align-middle border-t-2 border-dashed border-black" />Full cost of care. The green line uses what’s in your wallet today at past prices. It doesn’t predict future prices or include recorded savings.</p>}
         <details className="chart-data"><summary className="text-link">View chart data</summary>
           <table><caption className="sr-only">Current holdings valued at historical prices in USD</caption>
             <thead><tr><th scope="col">Date (UTC)</th><th scope="col">Estimated value</th></tr></thead>
@@ -107,7 +125,8 @@ function HistoricalChart({ portfolio, days, changeDays, pending }: {
   </section>;
 }
 
-function Goals({ goals, portfolio, days, connected, pending, earn }: {
+function Goals({ goals, portfolio, days, connected, pending, earn, chooseGoal }: {
+  chooseGoal: (id: string) => void;
   goals: GoalWithCare[];
   portfolio?: Portfolio;
   days: Duration;
@@ -120,6 +139,8 @@ function Goals({ goals, portfolio, days, connected, pending, earn }: {
   return <section className="panel">
     <div className="panel-heading"><div><h2>Savings goals</h2>
       <p>Set a target and record what you’ve put aside.</p>
+      <p>Plan in dollars. You don’t need crypto to track savings.</p>
+      {!goals.length && <p>A reminder tells you when a visit or refill is due. A goal shows how much you still need by then. For a $100 exam with $25 saved, that’s $75.</p>}
       {goals.length > 0 && oldestPriceAt && <p className="small">Oldest price update <time dateTime={oldestPriceAt}>{quoteTime.format(new Date(oldestPriceAt))} UTC</time></p>}
     </div></div>
     {goals.length ? <>
@@ -166,6 +187,9 @@ function Goals({ goals, portfolio, days, connected, pending, earn }: {
               <p className="small muted">Current holdings at daily prices over the last {days} days.</p>
               {historical.largestGap > 0 && <p className="small muted">Largest wallet-only shortfall <span className="fund-value">{historical.largestGap < .01 ? "<$0.01" : money(historical.largestGap)}</span></p>}
             </div>}
+            {history.length >= 2 && <a className="text-link small mt-2" href="#care-history" onClick={() => chooseGoal(goal.id)}>
+              Compare past prices with this cost <ArrowRight size={15} />
+            </a>}
           </div>}
         </article>;
       })}
@@ -187,6 +211,7 @@ export function CareFund({ goals, address: activeAddress, earn, transport, onRef
   // Legacy sessions may display an already connected wallet, without opening a second chooser.
   const address = activeAddress === undefined ? (connected.length === 1 ? connected[0] : null) : activeAddress;
   const [days, setDays] = useState<Duration>(30);
+  const [goalId, chooseGoal] = useState<string>();
   const [version, setVersion] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
   const walletAmounts = earn?.positions.map(({ walletAmount, wrappedSol }) => walletAmount + "/" + (wrappedSol ?? "")).join(",");
@@ -248,13 +273,14 @@ export function CareFund({ goals, address: activeAddress, earn, transport, onRef
   }, [address, requestKey, walletAmounts]);
 
   return <div className="fund-grid">
-    <Goals goals={goals} portfolio={portfolio} days={days} pending={pending} connected={Boolean(address)} earn={earn} />
+    <Goals goals={goals} portfolio={portfolio} days={days} pending={pending} connected={Boolean(address)} earn={earn} chooseGoal={chooseGoal} />
     <div className="section-stack">
       <section className="panel wallet-panel">
         <div className="panel-heading">
           <div className="card-top"><IconTile icon={WalletIcon} /><div><h2>Your Solana wallet</h2>
             <p>Your active wallet’s supported assets and coverage for care costs.</p></div></div>
         </div>
+        <p className="small muted mb-2">A wallet holds digital money. Its dollar value can change. Checking it here doesn’t set money aside or pay a bill.</p>
         {address ? <div className="wallet-identity">
           <samp title={address}>{shortAddress(address)}</samp>
           <button type="button" className="button secondary small-button" disabled={pending}
@@ -286,6 +312,7 @@ export function CareFund({ goals, address: activeAddress, earn, transport, onRef
         </details>
       </section>}
     </div>
-    {address && <HistoricalChart portfolio={portfolio} days={days} changeDays={setDays} pending={pending} />}
+    {address && <HistoricalChart portfolio={portfolio} days={days} changeDays={setDays} pending={pending}
+      goals={goals} goalId={goalId} chooseGoal={chooseGoal} />}
   </div>;
 }

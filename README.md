@@ -230,6 +230,8 @@ Upload the video to YouTube, Loom or X and verify that it opens from a signed-ou
 
 ## What's next
 
+**Care Fund deposits and withdrawals.** I’ll add local payment methods and Stripe where supported, so people can set money aside for a visit and withdraw it in their own currency without needing to know how crypto works.
+
 The web app is live. I will launch Atrial in the **Solana Mobile dApp Store**, **Google Play Store** and **Apple App Store**.
 
 - **Solana Mobile dApp Store.** Test a signed Android build on Seeker. Open a reminder, find its appointment and compare a Solana wallet’s value with the linked Care Fund goal.

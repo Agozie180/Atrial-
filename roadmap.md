@@ -4,6 +4,12 @@ Atrial is live on the web. I’ll launch it on the Solana Mobile dApp Store, Goo
 
 The web baseline includes owner-reported funding, Earn use, a send to another address and a Family care manager invitation as of 12 December 2026. Store and device testing remains part of the rollout below. [Validation details](docs/audit-2026-12-10.md#12-december-2026-current-status)
 
+## Care Fund deposits and withdrawals
+
+I’ll add a way to move money into and out of Care Fund in local currency using local payment providers and Stripe where supported. People will be able to use familiar payment methods without learning how to buy or sell crypto.
+
+For example, someone saving for an eye exam could deposit a little each week and withdraw the money to their bank account before the appointment. I’ll show the exchange rate, fees and amount they’ll receive before they confirm. Recording savings will remain separate from moving money.
+
 ## Solana Mobile dApp Store
 
 Start with a signed Android build on Seeker. Test first sign-in, returning from a compatible Solana wallet, and opening a caregiver invitation or reminder when Atrial is closed. Show a visit linked to a Care Fund goal in the store listing so people can see where the wallet comparison fits. Submit the tested build through the publisher portal. [Solana Mobile publishing guide](https://docs.solanamobile.com/dapp-store/submit-new-app)

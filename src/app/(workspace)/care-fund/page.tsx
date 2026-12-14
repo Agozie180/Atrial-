@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { CareFund } from "@/components/care-fund";
+import { SavingsPreview } from "@/components/savings-preview";
 import { InputField } from "@/components/form-fields";
 import { PrivyCareFund } from "@/components/privy-wallet";
 import { PageHeading, Pagination, Success, pageNumber, pageSize, pagerRange, type QueryPage } from "@/components/ui";
@@ -64,13 +65,17 @@ export default async function CareFundPage({ searchParams }: QueryPage) {
         {goal && <input type="hidden" name="id" value={goal.id} />}
         {plan && <><input type="hidden" name="kind" value={plan.kind} /><input type="hidden" name="source" value={plan.source} /></>}
         <InputField name="name" label="Goal name" required maxLength={100} defaultValue={goal?.name ?? careName?.slice(0, 100)} placeholder="e.g. Annual dental care" />
-        <div className="form-grid">
-          <InputField name="target_usd" label="Target amount (USD)" type="number" min="0.01" max="9999999999.99" step="0.01"
-            required defaultValue={goal?.target_usd} />
-          <InputField name="saved_usd" label="Amount saved (USD)" type="number" min="0" max="9999999999.99" step="0.01"
-            defaultValue={goal?.saved_usd ?? 0} />
-          <InputField name="target_date" label="Target date (optional)" type="date" min="1900-01-01" max="2200-12-31" defaultValue={goal?.target_date ?? dueDate ?? ""} />
-        </div>
+        <SavingsPreview key={goal?.id ?? "new"} target={goal?.target_usd} saved={goal?.saved_usd}>
+          <div className="form-grid">
+            <InputField name="target_usd" label="Target amount (USD)" type="number" min="0.01" max="9999999999.99" step="0.01"
+              hint="What you expect to pay out of pocket."
+              required defaultValue={goal?.target_usd} />
+            <InputField name="saved_usd" label="Amount saved (USD)" type="number" min="0" max="9999999999.99" step="0.01"
+              hint="Money already set aside for this expense."
+              defaultValue={goal?.saved_usd ?? 0} />
+            <InputField name="target_date" label="Target date (optional)" type="date" min="1900-01-01" max="2200-12-31" defaultValue={goal?.target_date ?? dueDate ?? ""} />
+          </div>
+        </SavingsPreview>
       </ActionForm>
       {goal && <div className="editor-footer"><ActionForm action={deleteGoal} confirm="Delete this savings goal?">
         <input type="hidden" name="id" value={goal.id} />
